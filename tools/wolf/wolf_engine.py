@@ -59,7 +59,7 @@ def object_type(code):
 
 
 def attributes(code):
-    return 0x87 | (8 if W.OBJECTS[code][2] == 'solid' else 0)     # active, on every skill; 8 = solid
+    return 0x87 | (8 if W.OBJECTS[code][1] == 'solid' else 0)     # active, on every skill; 8 = solid
 
 
 def src(name):

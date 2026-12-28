@@ -11,11 +11,12 @@ Better than, or not found in, the DOS game or SNES Doom.
 |---|---|
 | **All 30 floors of the three Original Missions on one cartridge**, secret floors included | The engine had room for 27; three more level slots were added |
 | **Two pictures on one cartridge: normal and Sharp View** | Sharp View doubles the detail from left to right and can be switched at any time, even in mid-fight. It suits an overclocked Super FX |
-| **Richer walls and doors**, the shaded versions id Software made for Doom II's secret levels | Wolfenstein's look with more depth than the DOS walls |
+| **Classic or Enhanced**: the DOS game's own textures, or the shaded walls and doors id Software made for Doom II's secret levels | The look you remember, or the same look with more depth. Enhanced needs a `DOOM2.WAD` |
 | **Doors slide sideways and are set into the wall** | They move like the DOS game's; SNES Doom's only go up. Enemies open them too |
 | **An automap in Wolfenstein's lettering** | The DOS game has none. It shows only what you have seen, and a secret wall looks like any other wall |
 | **Enemies seen from the front, the side and the back** | SNES Doom's always face you. Here you can see where a guard is looking and sneak up on him |
 | **Shaded distance** | Long halls fade into the dark, which they do not in the DOS game |
+| **Light by the lamps**: rooms with many lamps are brightest, rooms without any a little darker, and rooms that open to the outside are in full daylight | In the DOS game every room is equally bright |
 | **More objects per level than SNES Doom**: 372 fixed and 132 moving, up from 180 and 100 | Every treasure, lamp and guard of the DOS floors is there; nothing is thinned out |
 | **Bosses who can neither be held in place nor fire without a break** (see below) | A fight, on every skill |
 
@@ -26,6 +27,7 @@ SNES Doom's rules that were replaced by Wolfenstein's.
 | What | How |
 |---|---|
 | **Floors** | Built tile by tile from the DOS maps and checked against them, with all secret walls, lifts, keys and patrol routes |
+| **Colours** | Walls, grey floor and each floor's own ceiling colour as in the DOS game, as near as one SNES palette allows |
 | **Skills** | *Can I play, Daddy?* to *I am Death incarnate!*, each with the DOS game's own set of enemies and boss health. Enemies hit half as hard on the easiest |
 | **Enemies** | DOS health and running speeds. Guards notice BJ in front of them, very near, or when he fires; until then they take double damage. Patrols walk the arrows of the DOS maps and open doors on their way |
 | **Score, lives and treasure** | DOS points, an extra life each 40,000 |

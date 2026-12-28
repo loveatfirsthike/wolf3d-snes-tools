@@ -31,7 +31,7 @@ import doom2_monsters as dm                     # noqa: E402
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 FORK = os.path.join(ROOT, 'DOOM-FX-master', 'DOOM-FX-master_community_fork')
 FART = os.path.join(FORK, 'HD2', 'REALITY2', 'ART')
-WAD = os.path.join(ROOT, 'Doom II', 'DOOM2.WAD')
+WAD = os.path.join(ROOT, 'build', 'BASE.WAD')
 FACE = 39                   # the font's bright face colour (menu CMAP)
 # (IFF, band top, band bottom, text): lines whose face segments match their letters one to one
 SOURCES = [('SkillMenu', 0, 12, 'Choose Skill Level:'), ('MainMenu', 20, 32, 'New Game'),

@@ -4,6 +4,7 @@ folder that holds tools/:
 
   py tools/wolf/build.py                 -> build/WolfensteinFX.sfc
   py tools/wolf/build.py -o my.sfc
+  py tools/wolf/build.py --classic       -> the DOS game's own walls and doors, even if DOOM2.WAD is there
 """
 import argparse
 import os
@@ -17,15 +18,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'amirun'))
 import amiga  # noqa: E402
 
 FORK = 'DOOM-FX-master/DOOM-FX-master_community_fork'
+SKY_TOP = 'HD2/DOOM/1.666/IFF/WALLS/_SKY1.top'
 
 
 class StepError(Exception):
     pass
 
 
-def build(ep, rom=None, say=print, fresh=False, edits='art_edits'):
+def build(ep, rom=None, say=print, fresh=False, edits='art_edits', classic=False):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('PYTHON')}
     env.update(D2_EPISODE=str(ep), PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0')   # same ROM every time
+    if classic:
+        env['WOLF_CLASSIC'] = '1'
     os.makedirs('build/doom2', exist_ok=True)
     log = open(f'build/doom2/build_e{ep}.log', 'w', encoding='utf-8')
 
@@ -54,15 +58,16 @@ def build(ep, rom=None, say=print, fresh=False, edits='art_edits'):
     if not os.path.isdir(fx):                                   # first time: the engine's general patches
         env['D2_BASE'] = '1'
         sys.path.insert(0, HERE)
-        from wolf_data import DOOM2
+        from wolf_data import BASE
+        py('wolf/wolf_base.py')
         try:
             py('doom2/doom2_cart.py', 'tree')
-            py('doom2/doom2_intermission.py', DOOM2, '--fx', fx, '--patch-asm')
+            py('doom2/doom2_intermission.py', BASE, '--fx', fx, '--patch-asm')
             py('doom2/doom2_engine.py', '--fx', fx)
             py('doom2/doom2_cheats.py', '--fx', fx, '--patch-asm')
-            py('doom2/doom2_title.py', DOOM2, '--fx', fx, '--fork', FORK)
-            py('doom2/doom2_music.py', DOOM2, '--out', 'build/doom2/music_e1', '--install', fx)
-            py('doom2/doom2_sfx.py', DOOM2, '--install', fx)
+            py('doom2/doom2_title.py', BASE, '--fx', fx, '--fork', FORK, '--text', '')
+            py('doom2/doom2_music.py', BASE, '--out', 'build/doom2/music_e1', '--install', fx)
+            py('doom2/doom2_sfx.py', BASE, '--install', fx)
         except StepError:
             shutil.rmtree(fx, ignore_errors=True)               # or the next run would take it for a finished one
             raise
@@ -76,10 +81,12 @@ def build(ep, rom=None, say=print, fresh=False, edits='art_edits'):
     f = ('--fx', fx)
     py('doom2/doom2_cheats.py', *f, '--patch-asm')
     say('Reading the Wolfenstein files')
-    py('wolf/wolf_wad.py')
+    py('wolf/wolf_base.py')
+    say(py('wolf/wolf_wad.py').strip().split('\n')[-1].split(': ')[-1])
     py('wolf/wolf_hud.py')
     say('Walls, monsters and items')
     py('doom2/doom2_art.py', wad, *f, '--fork', FORK)
+    os.remove(os.path.join(fx, SKY_TOP))      # no sky in Wolfenstein: one colour, packed to 128 bytes
     py('doom2/doom2_ssg.py', wad, *f, '--fork', FORK)
     py('doom2/doom2_cast.py', *f, '--edits', f'{edits}/D3')
     py('wolf/wolf_engine.py')
@@ -105,7 +112,6 @@ def build(ep, rom=None, say=print, fresh=False, edits='art_edits'):
         for n in ('CastBG.def.0', 'CastBG.def.1', 'CastMap'):
             m.run('XC', '-v', f'-iRLDATA:ART/{n}', f'-oRLDATA:COMP/{n}')
     py('doom2/doom2_check.py')
-    py('heretic/heretic_skyfix.py', *f)
     py('doom2/doom2_textab.py', *f)
     py('wolf/wolf_doors.py', 'levels', *slots)
     skip = set(slots) | {'E2M2', 'E2M5', 'E2M7', 'E3M5'}        # disabled slots hold stale files
@@ -129,13 +135,14 @@ def main():
     ap.add_argument('-o', '--rom')
     ap.add_argument('--fresh', action='store_true', help='start from an untouched copy of the DOOM-FX fork')
     ap.add_argument('--edits', default='art_edits', help='folder with the pictures saved by the art editor')
+    ap.add_argument('--classic', action='store_true', help="the DOS game's walls and doors, without Doom II's")
     a = ap.parse_args()
     t = time.time()
 
     def say(s):
         print(f'[{time.time() - t:5.0f} s] {s}', flush=True)
     try:
-        say('Done: ' + build(a.episode, a.rom, say, a.fresh, a.edits))
+        say('Done: ' + build(a.episode, a.rom, say, a.fresh, a.edits, a.classic))
     except (StepError, amiga.ToolError) as e:
         sys.exit(f'== {e}')
 

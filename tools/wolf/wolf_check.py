@@ -13,14 +13,13 @@ import wolf_data as W  # noqa: E402
 import wolf_wad  # noqa: E402
 
 maps, _ = wolf_wad.split_maps(wolf_wad.read(W.WAD))
-tc, _ = wolf_wad.split_maps(wolf_wad.read(W.TC))
 bad = 0
 for k, number in enumerate(W.MAPS):
     if len(sys.argv) > 1 and str(number) not in sys.argv[1:]:
         continue
-    m = maps[f'MAP{k + 1:02d}']
+    m = maps[W.MARKERS[k]]
     _, w, h, walls, objs = W.dos_map(number)
-    ox, oy = wolf_wad.tc_offset(tc[f'MAP{number:02d}'], objs, w)
+    ox, oy = -32 * w, 32 * h
     sec = [struct.unpack_from('<hh8s8sHHH', m['SECTORS'], i) for i in range(0, len(m['SECTORS']), 26)]
     ln = [struct.unpack_from('<7H', m['LINEDEFS'], i) for i in range(0, len(m['LINEDEFS']), 14)]
     sd = lambda s: struct.unpack_from('<H', m['SIDEDEFS'], 30 * s + 28)[0]
@@ -46,7 +45,7 @@ for k, number in enumerate(W.MAPS):
                 a, b = bsp_sector(m, X + dx, Y + dy), poly_sector(m, X + dx, Y + dy)
                 if b is None:
                     break                                              # not reachable from the start: not built
-                want = 0 if objs[y * w + x] == 98 or 90 <= t <= 101 and not (dx or dy) else None
+                want = 0 if objs[y * w + x] == 98 else None              # (doors slide: their tiles are open)
                 high = sec[a][1] - sec[a][0]
                 if a != b or (want == 0) != (high == 0) and not 90 <= t <= 101 or want == 0 and high:
                     errs.append((x, y, t, a, b, high))

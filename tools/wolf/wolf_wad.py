@@ -1,5 +1,5 @@
-"""Builds build/WOLF.WAD from the player's own files: Doom II (palette, sounds), the WolfenDoom conversion (pictures)
-and the original Wolfenstein 3D (level layouts, a few pictures). doom2_art / doom2_levels / RIPDOOM read it.
+"""Builds build/WOLF.WAD from the player's own files: level layouts and pictures of the original Wolfenstein 3D, walls and
+doors from Doom II if it is there (wolf_art.py). doom2_art / doom2_levels / RIPDOOM read it.
 
 Level shape: every tile is 64 units. Rooms joined without a door are one sector; a door is one line in the
 middle of its tile, which wolf_doors.py turns into a leaf that slides sideways; a secret wall is a closed tile that opens upward once, when used.
@@ -16,11 +16,12 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'heretic')]
 import heretic_art as H  # noqa: E402
 import nodebuild  # noqa: E402
 from nodecheck import bsp_sector  # noqa: E402
+import wolf_art as A  # noqa: E402
 import wolf_data as W  # noqa: E402
 
 LUMPS = ('THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP')
 HIGH, MAX_LINE = 64, 4096
-SHADOWS = (52, 53, 55)
+LIGHTS = (27, 37)                                                              # chandelier, ceiling lamp
 DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
@@ -70,36 +71,14 @@ def patch(px, w, h, left=0, top=0):
 
 
 # ---- pictures ---------------------------------------------------------------------------------------------------
-def pictures(base, tc):
-    """-> (texture lumps, sprite lumps)"""
-    both = H.Wad.__new__(H.Wad)
-    both.lumps = base + tc
-    both.by = dict(base)
-    both.by.update({n: d for n, d in tc if d})
-    texs = H.textures(both)
-    doom = [tuple(both.by['PLAYPAL'][3 * i:3 * i + 3]) for i in range(256)]
-    near = [min(range(256), key=lambda k: H.rgb_dist(c, doom[k])) for c in W.palette()]
-    vs = W.VSwap()
-
-    def texture(name):
-        rows = H.compose(both, texs[name])[:64]                 # most are the same 64 high picture twice
-        return {(x, y): max(c, 0) for y, r in enumerate(rows) for x, c in enumerate(r)}
-    tex = {}
-    for t, src in W.WALLS.items():
-        names = src if isinstance(src, tuple) else (src,)
-        for name, suffix in zip(reversed(names), ('', 'E')):
-            tex[f'WALL{t:02d}{suffix}'] = texture(name) if name else {k: near[c] for k, c in vs.wall(t).items()}
-    for n, src in W.DOORS.items():
-        tex[n] = texture(src)
-        if n[4:] in ('LIFT', 'GOLD', 'SILV'):                    # the other side of the door
-            tex[f'DOR{n[4:]}M'] = {(63 - x, y): c for (x, y), c in tex[n].items()}
+def pictures(art):
+    """-> (texture lumps, their definitions, object lumps, {enemy lump: picture})"""
+    tex = art.walls()
+    for n in ('LIFT', 'GOLD', 'SILV'):                           # the other side of the door
+        tex[f'DOR{n}M'] = {(63 - x, y): c for (x, y), c in tex['DOOR' + n].items()}
     out, pn, td = [], [], []
     for name in ['SKY1', 'SKY2', 'SKY3'] + sorted(tex):
-        if name in tex:
-            w, h, px = 64, 64, tex[name]
-        else:
-            w, h, _ = texs[name]
-            px = {(x, y): max(c, 0) for y, r in enumerate(H.compose(both, texs[name])) for x, c in enumerate(r)}
+        w, h, px = (64, 64, tex[name]) if name in tex else (128, 128, {(x, y): 1 for x in range(128) for y in range(128)})
         lump = 'P' + name[:7]
         out.append((lump, patch(px, w, h)))
         td.append(struct.pack('<8sIhhIH', name.encode(), 0, w, h, 0, 1) + struct.pack('<hhHHH', 0, 0, len(pn), 1, 0))
@@ -111,32 +90,20 @@ def pictures(base, tc):
     defs = [('TEXTURE1', struct.pack(f'<I{len(td)}I', len(td), *off) + b''.join(td)),
             ('PNAMES', struct.pack('<I', len(pn)) + b''.join(struct.pack('8s', p.encode()) for p in pn))]
     sprites = []
-    for code, (_, src, kind) in W.OBJECTS.items():
-        if src:
-            w, h, left, top, px = H.patch_pixels(both.by[src])
-            px = {(x, y): c for (x, y), c in px.items() if kind == 'hang' or y < top or h <= top}
-        else:
-            px, top = {k: near[c] for k, c in vs.static(code).items() if kind != 'hang' or k[1] < 32}, 64
-        if code in SHADOWS:                                      # cross, chalice, crown: without the grey shadow beside them
-            px = {k: c for k, c in px.items() if max(doom[c]) - min(doom[c]) > 8 or max(doom[c]) > 125}
+    for code, (_, kind) in W.OBJECTS.items():
+        px = art.thing(code)
+        if code in LIGHTS:                                       # without the spot of light on the floor
+            px = {p: c for p, c in px.items() if p[1] < 32}
         x0, x1 = min(x for x, _ in px), max(x for x, _ in px)
         # hanging: the picture's top is the ceiling and it reaches down to the floor (empty there); else cut to size
         y0, y1 = (0, HIGH - 1) if kind == 'hang' else (min(y for _, y in px), max(y for _, y in px))
         cut = {(x - x0, y - y0): c for (x, y), c in px.items() if y0 <= y <= y1}
         w, h = x1 - x0 + 1, y1 - y0 + 1
         sprites.append((W.lump(code), patch(cut, w, h, w // 2, h)))
-    return out, defs, sprites
+    return out, defs, sprites, {n: patch(*p) for n, p in art.enemies(A.names()).items()}
 
 
 # ---- levels -------------------------------------------------------------------------------------------------------
-def tc_offset(tc, objs, w):
-    """Where the conversion put tile (0, 0): the shift under which most of its things sit on original objects."""
-    pts = [struct.unpack_from('<hh', tc['THINGS'], i) for i in range(0, len(tc['THINGS']), 10)]
-    st = [(i % w, i // w) for i, v in enumerate(objs) if 23 <= v <= 70]
-    vote = collections.Counter((x - 64 * a - 32, y + 64 * b + 32) for x, y in pts for a, b in st)
-    return vote.most_common(1)[0][0]
-
-
 STEPS = ((1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1))       # the arrows 90-97, y downwards
 
 
@@ -157,11 +124,11 @@ def patrol(objs, w, start, d, free):
     return out
 
 
-def level(number, tc, report, patrols):
+def level(number, report, patrols):
     name, w, h, walls, objs = W.dos_map(number)
     T = lambda x, y: walls[y * w + x] if 0 <= x < w and 0 <= y < h else 1  # noqa: E731
     O = lambda x, y: objs[y * w + x] if 0 <= x < w and 0 <= y < h else 0   # noqa: E731
-    ox, oy = tc_offset(tc, objs, w)
+    ox, oy = -32 * w, 32 * h                                               # the map around (0, 0)
     door = lambda p: 90 <= T(*p) <= 101                                    # noqa: E731
     push = {(i % w, i // w) for i, v in enumerate(objs) if v == 98 and walls[i] < 90}
     start = next((i % w, i // w) for i, v in enumerate(objs) if 19 <= v <= 22)
@@ -308,25 +275,17 @@ def level(number, tc, report, patrols):
                 fl |= 32                                                       # the automap shows a plain wall
             lines.append((vertex(*p), vertex(*q), fl, special, 0, s1, s2))
 
-    # colours and light of each room: what the conversion has on most of its tiles
-    sec_tc = [struct.unpack_from('<hh8s8sHHH', tc['SECTORS'], i) for i in range(0, len(tc['SECTORS']), 26)]
+    # light of each room
+    outside = {key[2] for key in groups if (key[5] or '').startswith('WALL16')}
+    f, c = A.flat_names(number)
     out = bytearray()
-    looks = {}
     for k, (what, tiles) in enumerate(sectors):
-        c = collections.Counter()
-        for x, y in tiles:
-            s = sec_tc[bsp_sector(tc, ox + 64 * x + 32 + 9, oy - 64 * y - 32 - 9)]
-            if s[3].rstrip(b'\0') != b'F_SKY1':
-                c[s[2], s[3], s[4]] += 1
-        looks[k] = c.most_common(1)[0][0] if c else None
-    usual = collections.Counter(v for v in looks.values() if v).most_common(1)[0][0]
-    for k, (what, _) in enumerate(sectors):
-        f, c, light = looks[k] or usual
-        out += struct.pack('<hh8s8sHHH', 0, HIGH if what == 'room' else 0, f, c, light, 9 if what == 'secret' else 0, 0)
+        bright = A.light(len(tiles), [O(*p) for p in tiles], k in outside)
+        out += struct.pack('<hh8s8sHHH', 0, HIGH if what == 'room' else 0, f.encode(), c.encode(), bright, 9 if what == 'secret' else 0, 0)
 
     things, left = bytearray(), collections.Counter()
     arrows, walkers = {}, 0
-    free = lambda p: p in seen and p not in push and (O(*p) not in W.OBJECTS or W.OBJECTS[O(*p)][2] != 'solid')  # noqa: E731
+    free = lambda p: p in seen and p not in push and (O(*p) not in W.OBJECTS or W.OBJECTS[O(*p)][1] != 'solid')  # noqa: E731
     for i, v in enumerate(objs):
         p = (i % w, i // w)
         if p not in seen or v == 0:
@@ -369,25 +328,31 @@ def level(number, tc, report, patrols):
 
 
 def main():
-    maps_tc, tc = split_maps(read(W.TC))
-    _, base = split_maps(read(W.DOOM2))
-    tex, defs, sprites = pictures(base, tc)
+    base = read(W.BASE)
+    by = dict(base)
+    colours = [tuple(by['PLAYPAL'][3 * i:3 * i + 3]) for i in range(256)]
+    art = A.Art(colours, H.Wad(W.DOOM2) if W.ENHANCED else None)
+    assert not W.ENHANCED or 'ZZWOLF1' in art.texs, 'this DOOM2.WAD has no Wolfenstein walls'
+    pictures(art)
+    A.flats(art)
+    print(f'{art.tune()} colours of the palette changed for the pictures')
+    tex, defs, sprites, enemies = pictures(art)
     out, patrols = [], []
     for k, number in enumerate(W.MAPS):
-        l = level(number, maps_tc[f'MAP{number:02d}'], print, patrols)
+        l = level(number, print, patrols)
         out += [(W.MARKERS[k], b'')] + [(n, l[n]) for n in LUMPS]
-    new = {n: d for n, d in tc if d and not n.startswith(('DS', 'D_'))}
-    region, drop = None, {'TEXTURE1', 'TEXTURE2', 'PNAMES'}
+    drop = {'TEXTURE1', 'PNAMES', 'PSKY'}
     for n, d in base:
-        if n in ('S_START', 'P_START', 'F_START'):
-            region = n[0]
-        if n in ('S_END', 'P_END', 'F_END'):
-            if region == 'S':
-                out += sprites
-            region = None
-        if region == 'P' and d or n in drop:
+        if n in drop:
             continue
-        out.append((n, new[n] if region in ('S', 'F') and n in new else d))
+        if n == 'S_END':
+            out += sprites + sorted(enemies.items())
+        if n == 'F_END':
+            out += A.flats(art)
+        if n == 'PLAYPAL':
+            d = bytes(v for c in art.colours for v in c)
+        if n not in enemies:
+            out.append((n, d))
         if n == 'P_START':
             out += tex
     out += defs
@@ -399,7 +364,7 @@ def main():
     json.dump(patrols, open(os.path.join(os.path.dirname(W.WAD), 'PATROLS.json'), 'w'))
     open(W.WAD, 'wb').write(struct.pack('<4sII', b'IWAD', len(out), 12 + len(body)) + body +
                             b''.join(struct.pack('<II8s', *x) for x in dirs))
-    print(f'{W.WAD}: {len(out)} lumps, {len(tex)} wall pictures, {len(sprites)} objects')
+    print(f'{W.WAD}: {len(out)} lumps, {len(tex)} wall pictures{" (enhanced)" if W.ENHANCED else ""}, {len(sprites)} objects, {len(enemies)} enemy pictures')
 
 
 if __name__ == '__main__':

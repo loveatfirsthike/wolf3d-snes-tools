@@ -5,7 +5,7 @@ Original Missions, all 30 floors, secret floors included.
 
 It runs on Randy Linden's *Reality Engine* from [DOOM-FX](https://github.com/RandalLinden/DOOM-FX), the engine behind
 SNES Doom (1995). Maps are ported directly from the PC original, tile by tile; walls, enemies and scenery are id
-Software's artwork, with the shaded walls and doors of Doom II's secret levels; the status bar, guns, menus, music and
+Software's artwork, if you like with the shaded walls and doors of Doom II's secret levels; the status bar, guns, menus, music and
 sounds ported from the PC original.
 
 > **No game is included, and none will be.** There is no ROM, WAD, map, picture, sound or story text in this
@@ -14,22 +14,36 @@ sounds ported from the PC original.
 - [CHANGES.md](CHANGES.md): improvements, changes and compromises, and why
 - [CREDITS.md](CREDITS.md): the people this stands on
 
-## What you need
+## Two versions
 
-Windows 10 or 11, about 1 GB of free disk space, and these files, in these places inside this folder:
-
-| What | Where it goes |
+| | |
 |---|---|
-| **Wolfenstein 3D**, the full DOS game (six episodes). The eight files `AUDIOHED`, `AUDIOT`, `GAMEMAPS`, `MAPHEAD`, `VGADICT`, `VGAGRAPH`, `VGAHEAD` and `VSWAP`, all ending in `.WL6` | `WOLFENSTEIN/DOS/Wolfenstein 3D/` |
-| **The game's program file** (`.exe`), for its 256 colours and par times. Made with `NewWolf.exe` from the *NewWolf* source port. The DOS game's own `WOLF3D.EXE` is untested: if it is a packed one, the build stops with *no Wolfenstein palette found* | the same folder |
-| **WolfenDoom: The Original Missions**: `original.wad` | `WOLFENSTEIN/original missions/` |
-| **Doom II**: the original PC `DOOM2.WAD`, version 1.9. The conversion is made for it and uses its colours | `Doom II/` |
-| **[SunlitSpace542's DOOM-FX fork](https://github.com/Sunlitspace542/DOOM-FX)**, commit `bc5ff3e` ([zip](https://github.com/Sunlitspace542/DOOM-FX/archive/bc5ff3e33838e7c39fb16ca82fdac4c8a8620f58.zip)) | `DOOM-FX-master/DOOM-FX-master_community_fork/` (so that `HD/`, `HD2/`, `HD3/` and `ACCESS/` are directly inside) |
-| **Python 3.11 or newer**, with `py -m pip install numpy scipy pillow networkx` | |
-| A C compiler, once: [MSYS2](https://www.msys2.org/) MinGW-w64 | |
-| [Mesen](https://www.mesen.ca/) or another accurate emulator, to play | |
+| **Classic Wolf 3D** | The textures you remember from the DOS original |
+| **Enhanced Wolf 3D** | Uses enhanced textures from Doom II. A `DOOM2.WAD` file is required for this one |
 
-Other versions may work but are untested. The tools were made with these (MD5):
+Everything else is the same in both.
+
+## The easy way: the Wolfenstein FX Builder
+
+A program for Windows 10 and 11 (64-bit), on the [Releases](https://github.com/loveatfirsthike/wolf3d-snes-tools/releases)
+page. Nothing to install:
+
+1. Unpack the zip into a folder of its own and start **Wolfenstein FX Builder**.
+2. Drop your Wolfenstein 3D folder on the window, and press **Download** for the DOOM-FX engine. For Enhanced, drop
+   `DOOM2.WAD` too.
+3. Tick what you want and press **Build**. Each version takes a few minutes.
+
+## Your files
+
+| What | |
+|---|---|
+| **Wolfenstein 3D**, the full DOS game, version 1.4 | The eight files `AUDIOHED`, `AUDIOT`, `GAMEMAPS`, `MAPHEAD`, `VGADICT`, `VGAGRAPH`, `VGAHEAD` and `VSWAP`, all ending in `.WL6`. The shareware version (`.WL1`) is not enough |
+| **The game's program file**, `WOLF3D.EXE` | For its 256 colours, ceiling colours and par times. Tested with an unpacked `WOLF3D.EXE` and with `NewWolf.exe` from the *NewWolf* source port. If yours is still packed, the tools unpack it, but that has only been tried on a stand-in so far. Reports are welcome |
+| **Doom II**, only for Enhanced | The original PC `DOOM2.WAD`, version 1.9 |
+
+The tools were made with these (MD5). An older Apogee release (`VGAGRAPH.WL6` with 276,096 bytes) was built and played
+too: the Builder warns about it, but it works, apart from one slightly garbled row on the credits screen. Others are
+untested:
 
 | File | MD5 |
 |---|---|
@@ -37,23 +51,34 @@ Other versions may work but are untested. The tools were made with these (MD5):
 | `VSWAP.WL6` | `b8ff4997461bafa5ef2a94c11f9de001` |
 | `VGAGRAPH.WL6` | `8b40b5b785f898e229bf1c2f2e3ee003` |
 | `AUDIOT.WL6` | `2385b488b18f8721633e5b2bdf054853` |
-| `original.wad` | `7eb78c3fef37d4ccba5f1166823a9262` |
 | `DOOM2.WAD` | `30e3c2d0350b67bfbf47271970b74b2f` |
 
-## Building
+## Building from the source
 
-In this folder:
+For those who want to change something. You need about 1 GB of free disk space, **Python 3.11 or newer** with
+`py -m pip install numpy scipy pillow`, a C compiler once ([MSYS2](https://www.msys2.org/) MinGW-w64), and these in this
+folder:
+
+| What | Where it goes |
+|---|---|
+| The `.WL6` files and the program | `WOLFENSTEIN/DOS/Wolfenstein 3D/` |
+| `DOOM2.WAD`, for Enhanced | `Doom II/` |
+| [SunlitSpace542's DOOM-FX fork](https://github.com/Sunlitspace542/DOOM-FX), commit `bc5ff3e` ([zip](https://github.com/Sunlitspace542/DOOM-FX/archive/bc5ff3e33838e7c39fb16ca82fdac4c8a8620f58.zip)) | `DOOM-FX-master/DOOM-FX-master_community_fork/` (so that `HD/`, `HD2/`, `HD3/` and `ACCESS/` are directly inside) |
 
 ```sh
 gcc -O2 -static -o tools/amirun/amirun.exe tools/amirun/amirun.c -lm
-py tools/wolf/build.py
+py tools/wolf/build.py --fresh --classic
+py tools/wolf/build.py --fresh
 ```
 
 The first line is needed once: `amirun` runs DOOM-FX's original Amiga tools directly on Windows, so no Amiga, Kickstart
-or Workbench is needed. The second takes about two minutes and writes `build/WolfensteinFX.sfc`. If a step stops, the
-reason is at the end of `build/doom2/build_e1.log`.
+or Workbench is needed. The second builds Classic, the third Enhanced (or Classic too, if there is no `DOOM2.WAD`), each
+in about three minutes to `build/WolfensteinFX.sfc`. If a step stops, the reason is at the end of
+`build/doom2/build_e1.log`.
 
-The title screen is the DOS game's own.
+`py tools/builder/package.py` puts the Builder's zip together.
+
+The title screen is the DOS game's own picture, read from your files, with the letters "FX" drawn for this project.
 
 ## Playing
 
@@ -76,6 +101,6 @@ library's names still speak of Doom and Heretic.
 
 ## License
 
-The tools are released under the [GNU GPL v3](LICENSE), the license of DOOM-FX. The data of Wolfenstein 3D, Doom II and
-WolfenDoom is not covered and not included; it belongs to its owners. This is an unofficial,
+The tools are released under the [GNU GPL v3](LICENSE), the license of DOOM-FX. The data of Wolfenstein 3D and Doom II
+is not covered and not included; it belongs to its owners. This is an unofficial,
 non-commercial fan project. **Please don't share the ROMs you build**: they contain other people's work.

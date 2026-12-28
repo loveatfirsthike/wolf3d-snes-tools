@@ -688,7 +688,7 @@ _RLCF1750
 
     # MAP07 boss deaths (doom2_monsters.boss_trigger): code after the _RLMAObjects cache block
     s = ca.Src(fx, 'rlmobjects2.a')
-    os.environ.get('D2_BASE') and blk(s, 'MAP07', '\tCACHEE\t_RLMAObjects\n', dm.boss_trigger(WAD))   # counts and sectors from the WAD
+    os.environ.get('D2_BASE') and blk(s, 'MAP07', '\tCACHEE\t_RLMAObjects\n', dm.boss_trigger(WAD))
     # retail E1M8's Baron trigger (lower sector 30 when 2 Barons die): slot E1M8 holds MAP08 now
     s.t = s.t.replace('\tmove\tr1,#((8<<8)+1)\t\t\t; E1M8?', f'\tmove\tr1,#((8<<8)+9)\t\t\t; E1M8? ({MARK}: off)')
     # retail E2M8 (Cyberdemon) / E3M8 (Spider Mastermind) death = level end: Doom II has neither (MAP20 holds

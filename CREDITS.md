@@ -25,9 +25,9 @@ As listed on the game's own credits screen.
 
 ## The artwork
 
-The enemies, scenery, walls and doors are **id Software's**: from Wolfenstein 3D, and from the shaded versions of its walls
-and doors that id made for the secret levels of Doom II. The tools read them from your own files, some of them from
-`original.wad` (*WolfenDoom: The Original Missions*), a fan conversion that carries this artwork.
+The enemies, scenery, walls and doors are **id Software's**: from Wolfenstein 3D, and, in Enhanced Wolf 3D, from the shaded
+versions of its walls and doors that id made for the secret levels of Doom II. The tools read them from your own files.
+The letters "FX" on the title screen were drawn by jeremysart / loveatfirsthike.
 
 ## The engine: Doom for the Super NES (Sculptured Software / Williams Entertainment, 1995)
 
@@ -37,7 +37,7 @@ builds on [SunlitSpace542's fork](https://github.com/Sunlitspace542/DOOM-FX), wi
 
 ## Tools
 
-Mesen (Sour), Python, NumPy, SciPy, Pillow, NetworkX, and the original Amiga tools of DOOM-FX.
+Mesen (Sour), Python, NumPy, SciPy, Pillow, and the original Amiga tools of DOOM-FX.
 
 ---
 

@@ -1,15 +1,17 @@
 """Reads the player's own Wolfenstein 3D files: levels (MAPHEAD/GAMEMAPS), pictures (VSWAP), and the object table
 that says what every object code of the original maps becomes on the SNES. No game data is stored in here."""
 import os
+import re
 import struct
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SRC = os.environ.get('WOLF_SRC') or (ROOT if os.path.isdir(os.path.join(ROOT, 'WOLFENSTEIN')) else os.path.join(ROOT, '..'))
 DOS = os.path.join(SRC, 'WOLFENSTEIN', 'DOS', 'Wolfenstein 3D')
-TC = os.path.join(SRC, 'WOLFENSTEIN', 'original missions', 'original.wad')
-DOOM2 = os.path.join(SRC, 'Doom II', 'DOOM2.WAD')
-TITLE = os.environ.get('WOLF_TITLE') or os.path.join(SRC, 'WOLFENSTEIN', 'images', 'WOLF FXb.png')    # if it is there
+DOOM2 = os.path.join(SRC, 'Doom II', 'DOOM2.WAD')           # optional: the walls and doors id shaded again for Doom II
+ENHANCED = os.path.isfile(DOOM2) and not os.environ.get('WOLF_CLASSIC')
+TITLE = os.environ.get('WOLF_TITLE', '')                                     # a picture of your own for the title screen
 WAD = os.path.join(ROOT, 'build', 'WOLF.WAD')
+BASE = os.path.join(ROOT, 'build', 'BASE.WAD')              # wolf_base.py
 MAPS = [int(n) for n in os.environ.get('WOLF_FLOORS', '').split()] or [*range(1, 31)]     # floors on this cartridge, in slot order
 SLOTS = [f'E{k // 9 + 1}M{k % 9 + 1}' for k in range(30)]   # the engine's level slots (the last three are ours: wolf_slots.py)
 MARKERS = [f'MAP{41 + k}' for k in range(len(MAPS))]        # in our WAD; numbers that mean nothing to the Doom II tools
@@ -23,36 +25,36 @@ FIXED_BUDGET = int(os.environ.get('WOLF_FIXED', MAX_FIXED - 8))
 GUARD_BUDGET = int(os.environ.get('WOLF_GUARDS', MAX_MOVABLE - 20))     # 16 stay free for drops, plus the player
 
 # ---- objects ------------------------------------------------------------------------------------------------
-# code: (name, conversion's sprite or None = the original's own picture, kind)
+# code: (name, kind)
 # kind: 'solid' / 'open' (walk through) / 'hang' (at the ceiling, never solid) / 'item:<engine item slot>'
 OBJECTS = {
-    23: ('puddle', 'POB2A0', 'open'), 24: ('green barrel', 'BAR1A0', 'solid'),
-    25: ('table and chairs', 'COL5A0', 'solid'), 26: ('floor lamp', 'CBRAA0', 'solid'),
-    27: ('chandelier', 'COLUA0', 'hang'), 28: ('hanged man', 'HDB4A0', 'hang'),
-    29: ('dog food', 'BON1A0', 'item:HealthBonus'), 30: ('pillar', 'ELECA0', 'solid'),
-    31: ('tree', 'TRE2A0', 'solid'), 32: ('skeleton', 'BRS1A0', 'open'), 33: ('sink', 'HDB5A0', 'solid'),
-    34: ('plant', 'SMITA0', 'solid'), 35: ('urn', 'POL2A0', 'solid'), 36: ('table', 'COL1A0', 'solid'),
-    37: ('ceiling lamp', None, 'hang'), 38: ('hanging pans', 'HDB1A0', 'hang'), 39: ('armor', 'COL2A0', 'solid'),
-    40: ('cage', 'GOR3A0', 'hang'), 41: ('cage with skeleton', 'HDB3A0', 'hang'), 42: ('bones', 'POB1A0', 'open'),
-    43: ('gold key', 'YKEYA0', 'item:YellowKeyCard'), 44: ('silver key', 'BKEYA0', 'item:BlueKeyCard'),
-    45: ('bed', 'POL3A0', 'solid'), 46: ('basket', 'TRE1A0', 'open'), 47: ('dinner', 'STIMA0', 'item:StimPak'),
-    48: ('first aid', 'MEDIA0', 'item:Medikit'), 49: ('clip', 'CLIPA0', 'item:Clip'),
-    50: ('machine gun', 'SHOTA0', 'item:RocketLauncher'), 51: ('gatling gun', 'MGUNA0', 'item:ChainGun'),
-    52: ('cross', None, 'item:ArmorBonus'), 53: ('chalice', None, 'item:ArmorGreen'),
-    54: ('chest', 'BON2A0', 'item:ArmorBlue'), 55: ('crown', None, 'item:BackPack'),
-    56: ('one up', 'SOULA0', 'item:SoulSphere'), 57: ('gibs', 'GOR4A0', 'open'), 58: ('barrel', 'COL4A0', 'solid'),
-    59: ('well', 'COL6A0', 'solid'), 60: ('dry well', 'CEYEA0', 'solid'), 61: ('blood', 'HDB6A0', 'open'),
-    62: ('flag', 'POL4A0', 'solid'), 64: ('bones 2', 'SMRTA0', 'open'), 65: ('bones 3', 'SMBTA0', 'open'),
-    66: ('bones 4', 'SMGTA0', 'open'), 67: ('hanging pots', 'HDB2A0', 'hang'), 68: ('stove', None, 'solid'),
-    69: ('spears', 'GOR5A0', 'solid'), 70: ('vines', 'GOR1A0', 'open'), 124: ('dead guard', 'POSSL0', 'open')}
+    23: ('puddle', 'open'), 24: ('green barrel', 'solid'),
+    25: ('table and chairs', 'solid'), 26: ('floor lamp', 'solid'),
+    27: ('chandelier', 'hang'), 28: ('hanged man', 'hang'),
+    29: ('dog food', 'item:HealthBonus'), 30: ('pillar', 'solid'),
+    31: ('tree', 'solid'), 32: ('skeleton', 'open'), 33: ('sink', 'solid'),
+    34: ('plant', 'solid'), 35: ('urn', 'solid'), 36: ('table', 'solid'),
+    37: ('ceiling lamp', 'hang'), 38: ('hanging pans', 'hang'), 39: ('armor', 'solid'),
+    40: ('cage', 'hang'), 41: ('cage with skeleton', 'hang'), 42: ('bones', 'open'),
+    43: ('gold key', 'item:YellowKeyCard'), 44: ('silver key', 'item:BlueKeyCard'),
+    45: ('bed', 'solid'), 46: ('basket', 'open'), 47: ('dinner', 'item:StimPak'),
+    48: ('first aid', 'item:Medikit'), 49: ('clip', 'item:Clip'),
+    50: ('machine gun', 'item:RocketLauncher'), 51: ('gatling gun', 'item:ChainGun'),
+    52: ('cross', 'item:ArmorBonus'), 53: ('chalice', 'item:ArmorGreen'),
+    54: ('chest', 'item:ArmorBlue'), 55: ('crown', 'item:BackPack'),
+    56: ('one up', 'item:SoulSphere'), 57: ('gibs', 'open'), 58: ('barrel', 'solid'),
+    59: ('well', 'solid'), 60: ('dry well', 'solid'), 61: ('blood', 'open'),
+    62: ('flag', 'solid'), 64: ('bones 2', 'open'), 65: ('bones 3', 'open'),
+    66: ('bones 4', 'open'), 67: ('hanging pots', 'hang'), 68: ('stove', 'solid'),
+    69: ('spears', 'solid'), 70: ('vines', 'open'), 124: ('dead guard', 'open')}
 # 63 (the "Call Apogee" spot) is left out on purpose.
-DECOR = [c for c in OBJECTS if not OBJECTS[c][2].startswith('item')]
-ITEMS = {c: OBJECTS[c][2][5:] for c in OBJECTS if OBJECTS[c][2].startswith('item')}
+DECOR = [c for c in OBJECTS if not OBJECTS[c][1].startswith('item')]
+ITEMS = {c: OBJECTS[c][1][5:] for c in OBJECTS if OBJECTS[c][1].startswith('item')}
 
 
 def lump(code):
     """Our sprite lump for an object: WH.. hangs (keeps its empty lower part), WO.. stands on the floor."""
-    return ('WH' if OBJECTS[code][2] == 'hang' else 'WO') + f'{code:03d}A'
+    return ('WH' if OBJECTS[code][1] == 'hang' else 'WO') + f'{code:03d}A'
 
 
 # enemies: first code of the block present on every skill; +36 from normal on, +72 hard only
@@ -88,22 +90,22 @@ def facing(code):
     return 0
 
 
-# ---- walls: number in the original map -> texture. (conversion texture or None = the original's own picture)
+# ---- walls: number in the original map -> id's shaded version in DOOM2.WAD, or None (the DOS picture)
 # The look-alikes are one picture: grey stone 1 = 2 = 27, blue stone 8 = 9, mossy stone 24 = 26.
 SAME = {2: 1, 27: 1, 9: 8, 26: 24}
-WALLS = {1: 'BSTONE1', 3: 'BRICK3', 4: 'BRICK4', 5: None, 6: 'BRICK2', 7: None, 8: 'BRWINDOW', 10: 'BRONZE1',
-         11: 'ZIMMER4', 12: 'ZIMMER3', 13: 'WOOD6', 14: ('BSTONE3', 'TANROCK3'), 15: 'CEMENT8', 16: None,
-         17: 'CEMENT7', 18: 'MARBFAC4', 19: 'MODWALL2', 20: 'MARBGRAY', 21: ('SW2SKULL', 'WOOD8'), 22: None,
-         23: 'BRICKLIT', 24: 'TANROCK4', 25: 'MODWALL3', 28: ('PANEL2', 'PANEL1')}       # (east/west, north/south faces)
-DOORS = {'DOORL': 'STUCCO', 'DOORR': 'STUCCO1', 'DOORLIFT': 'WOOD7', 'DOORGOLD': 'WOOD9', 'DOORSILV': 'STUCCO3',
-         'JAMB': 'STUCCO2'}
+WALLS = {1: 'ZZWOLF1', 3: 'ZZWOLF3', 4: 'ZZWOLF4', 5: None, 6: 'ZZWOLF2', 7: None, 8: 'ZZWOLF9', 10: 'ZZWOLF6', 11: 'ZZWOLF7',
+         12: 'ZZWOLF5', 13: None, 14: None, 15: None, 16: None, 17: 'ZZWOLF11', 18: 'ZZWOLF13', 19: None, 20: 'ZZWOLF12',
+         21: None, 22: None, 23: None, 24: None, 25: None, 28: None}
+TWO_SIDED = (14, 21, 28)                       # other pictures on the walls that run north to south
+DOORS = {'DOORL': ('ZDOORF1', 50), 'DOORR': ('ZDOORB1', 50), 'DOORLIFT': ('ZELDOOR', 52), 'JAMB': ('ZZWOLF10', 51),
+         'DOORGOLD': (None, 53), 'DOORSILV': (None, 53)}                       # (shaded, number of the DOS wall)
 
 
 def wall_texture(t, ew):
     t = SAME.get(t, t)
     if t not in WALLS:
         t = 1
-    return f'WALL{t:02d}' + ('E' if ew and isinstance(WALLS[t], tuple) else '')
+    return f'WALL{t:02d}' + ('E' if ew and t in TWO_SIDED else '')
 
 
 # ---- files ----------------------------------------------------------------------------------------------------
@@ -209,8 +211,9 @@ class VSwap:
         size = struct.unpack_from(f'<{n}H', d, 6 + 4 * n)
         self.page = lambda i: d[off[i]:off[i] + size[i]]
 
-    def wall(self, t):
-        b = self.page(2 * (t - 1))
+    def wall(self, t, side=0):
+        """Wall number t; side 1: the picture for the walls that run the other way, usually the same drawn darker"""
+        b = self.page(2 * (t - 1) + side)
         return {(x, y): b[64 * x + y] for x in range(64) for y in range(64)}
 
     def static(self, code):
@@ -230,15 +233,87 @@ class VSwap:
         return px
 
 
-def palette():
+def unpacked(d):
+    """A DOS program as it lies in memory. id packed WOLF3D.EXE with LZEXE (0.90 or 0.91); anything else comes back as it is."""
+    if d[:2] != b'MZ' or d[28:32] not in (b'LZ09', b'LZ91'):
+        return d
+    try:
+        head, stub = struct.unpack_from('<H', d, 8)[0], struct.unpack_from('<H', d, 22)[0]
+        size, = struct.unpack_from('<H', d, (head + stub) * 16 + 8)                 # of the packed part, in paragraphs
+        at = (head + stub - size) * 16
+        bits, left, out = struct.unpack_from('<H', d, at)[0], 16, bytearray()
+        at += 2
+
+        def bit():
+            nonlocal bits, left, at
+            b = bits & 1
+            bits, left = bits >> 1, left - 1
+            if not left:
+                bits, left = d[at] | d[at + 1] << 8, 16
+                at += 2
+            return b
+        while True:
+            if bit():
+                out.append(d[at])
+                at += 1
+                continue
+            if bit():
+                back, n = d[at] | (d[at + 1] & 0xF8) << 5 | 0xE000, (d[at + 1] & 7) + 2
+                at += 2
+                if n == 2:
+                    n = d[at] + 1
+                    at += 1
+                    if n == 1:
+                        return bytes(out)
+                    if n == 2:                                                      # only a new memory segment
+                        continue
+            else:
+                n = bit() * 2
+                n += bit() + 2
+                back = d[at] | 0xFF00
+                at += 1
+            for _ in range(n):
+                out.append(out[back - 0x10000])
+    except (IndexError, struct.error):
+        return d
+
+
+def programs(folder=None):
+    """The player's copies of the program, unpacked"""
+    folder = folder or DOS
+    for f in sorted(os.listdir(folder)):
+        p = os.path.join(folder, f)
+        if f.lower().endswith('.exe') and os.path.getsize(p) < 20_000_000:
+            yield unpacked(open(p, 'rb').read())
+
+
+def ceilings(levels=30, folder=None):
+    """The ceiling colour of each level (1-60, here 1-30), from the player's own copy of the program."""
+    first = [0x1D] * 9 + [0xBF, 0x4E, 0x4E, 0x4E, 0x1D, 0x8D, 0x4E, 0x1D, 0x2D]      # how the table begins
+    for d in programs(folder):
+        for size, twice in ((4, 1), (2, 2), (2, 1), (1, 1)):                          # (the DOS program has each one twice)
+            i = d.find(b''.join(bytes([c]) * twice + bytes(size - twice) for c in first))
+            if i >= 0:
+                return list(d[i:i + size * levels:size])
+    raise SystemExit('no ceiling colours found in the .exe files of ' + DOS)
+
+
+def palette(folder=None):
     """The game's 256 colours, from the player's own copy of the program."""
     head = bytes([0, 0, 0, 0, 0, 0xA8, 0, 0xA8, 0, 0, 0xA8, 0xA8])
     for scale in (1, 4):
         want = bytes(v // scale for v in head)
-        for f in sorted(os.listdir(DOS)):
-            if f.lower().endswith('.exe'):
-                d = open(os.path.join(DOS, f), 'rb').read()
-                i = d.find(want)
-                if i >= 0:
-                    return [tuple(min(255, v * scale) for v in d[i + 3 * k:i + 3 * k + 3]) for k in range(256)]
+        for d in programs(folder):
+            i = d.find(want)
+            if i >= 0:
+                return [tuple(min(255, v * scale) for v in d[i + 3 * k:i + 3 * k + 3]) for k in range(256)]
     raise SystemExit('no Wolfenstein palette found in the .exe files of ' + DOS)
+
+
+def pars(folder=None):
+    """The par times, out of the DOS program: "mm:ss" for each floor that has one"""
+    for d in programs(folder):
+        t = re.findall(rb'0\d:\d\d(?=\0)', d)
+        if len(t) >= 48:
+            return [s.decode() for s in t]
+    return None

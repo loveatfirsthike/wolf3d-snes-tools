@@ -28,7 +28,7 @@ FX = _os.path.join(_ROOT, 'doom2-fx' if EPISODE == 1 else f'doom2-fx-e{EPISODE}'
 ROM = _os.path.join(_ROOT, 'build', 'doom2', f'DOOM2_E{EPISODE}.sfc')
 if _os.environ.get('D2_BASE'):                        # the engine's general patches, before anything of Wolfenstein's
     _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'wolf'))
-    from wolf_data import DOOM2 as WAD
+    from wolf_data import BASE as WAD
     MAP_NAMES = [f'MAP{m:02d}' for m in range(1, 12)]
 elif EPISODE == 1:
     WAD = _os.path.join(_ROOT, 'build', 'WOLF.WAD')
@@ -1065,6 +1065,8 @@ def boss_moves(wad, mapname='MAP07'):
 
 
 def boss_trigger(wad):
+    if _os.environ.get('D2_BASE'):                    # Wolfenstein has no MAP07: they die like everybody else
+        return ''.join(f'_RLMA{n}Die\n' for n in BOSS_TAGS) + f"\tiwt\tr15,#<_RLMA{PLAIN_DIE}Die\n\tnop\n" + HOME_CODE
     asm = icon.anim_code(icon.slot_number(MAP_NAMES), icon.map_info(_map(WAD, 'MAP30'))[1]) if ICON else ''
     asm += (f";\n;\t>>>   {MARK.upper()} MAP07 (E1M7): ALL MANCUBI / ARACHNOTRONS DEAD -> TAG 666 / 667   <<<\n;\n"
            "_RLMAD2Count\t\t\t\t\t; r1 = Counter, r2 = Total, r3 = Trigger\n"

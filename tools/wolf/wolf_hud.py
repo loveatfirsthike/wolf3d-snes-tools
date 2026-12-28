@@ -13,6 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'heretic')]
 import heretic_art as H  # noqa: E402
+from wolf_art import MENU, SHADES  # noqa: E402
 import wolf_data as W  # noqa: E402
 from iff import ILBM  # noqa: E402
 
@@ -152,9 +153,12 @@ def world_use(remap):
     """How many pixels of the game's pictures use each colour slot"""
     use = collections.Counter()
     w = H.Wad(W.WAD)
-    play = ('POSS', 'SPOS', 'CPOS', 'SARG', 'PLAY')
-    boss = ('BOS2', 'SKEL', 'CYBR', 'HEAD', 'SKUL', 'SPID', 'FATT', 'BOSS', 'SSWV')
+    play = ('POSS', 'SPOS', 'CPOS', 'SARG', 'TROO')
+    boss = ('BOS2', 'SKEL', 'CYBR', 'HEAD', 'SKUL', 'SPID')
     for n, d in w.lumps:
+        if n == 'WFLOOR' or n.startswith('WCEIL'):                              # one colour over large areas
+            use[remap[d[0]]] += 200000
+            continue
         k = 1 if n.startswith(play) or n[:5] == 'PWALL' or n[:2] in ('WH', 'WO') or n[:3] == 'PDO' else \
             .15 if n.startswith(boss) else 0
         if not k:
@@ -164,7 +168,7 @@ def world_use(remap):
         except Exception:
             continue
         for c, m in collections.Counter(px.values()).items():
-            use[remap[c]] += k * m
+            use[remap[c]] += k * m * (5 if n[:2] in ('WH', 'WO') else 1)            # (as in wolf_art.py)
     return use
 
 
@@ -218,6 +222,7 @@ def write_colours(rl, old, changed):
     """BASERGB.RGB (14 palettes: normal, pain, bonus, suit) and COLOURMAPS (34 light levels) with the new slots"""
     base = bytearray(open(os.path.join(FORK, 'HD2/REALITY2/DATA/COLOUR/BASERGB.RGB'), 'rb').read())
     maps = bytearray(open(os.path.join(FORK, 'HD2/REALITY2/DATA/COLOUR/COLOURMAPS'), 'rb').read())
+    changed = changed | {s for s in range(1, 256) if maps[s] == 0}              # Doom's double colours: never set up
     tint = [((0, 0, 0), 0)] + [((255, 0, 0), k / 9) for k in range(1, 9)] + \
            [((215, 186, 69), k / 8) for k in range(1, 5)] + [((0, 255, 0), 1 / 8)]
     for s in changed:
@@ -241,11 +246,16 @@ def write_colours(rl, old, changed):
                     maps[i] = near(tuple(round(v * max(0, 1 - k / 32)) for v in rl[s])) if k else s
             elif maps[i] in changed:
                 maps[i] = near(tuple(old[maps[i]]))
-    green = [s for s in range(1, 256) if rl[s][1] > max(rl[s][0], rl[s][2]) + 7]
+    green = [s for s in range(1, 256) if rl[s][1] > max(rl[s][0], rl[s][2]) + 14]
     dark = [s for s in range(1, 256) if max(rl[s]) < 12]                       # greens fade through greens, not browns
-    for s in green:
-        for k in range(1, 32):
-            maps[256 * k + s] = near_colour(rl, tuple(v * (1 - k / 32) for v in rl[s]), green + dark)
+    teal = [s for s in range(1, 256) if min(rl[s][1], rl[s][2]) > rl[s][0] + 20 and abs(rl[s][1] - rl[s][2]) < 30]
+    yellow = [s for s in range(1, 256) if min(rl[s][0], rl[s][1]) > rl[s][2] * 1.5 + 15 and abs(rl[s][0] - rl[s][1]) < 14]
+    purple = [s for s in range(1, 256) if min(rl[s][0], rl[s][2]) > rl[s][1] * 1.5 + 14 and abs(rl[s][0] - rl[s][2]) < 14]
+    red = [s for s in range(1, 256) if rl[s][0] > 2.5 * max(rl[s][1:]) + 14 and abs(rl[s][1] - rl[s][2]) < 12]
+    for family in (green, teal, yellow, purple, red):
+        for s in family:
+            for k in range(1, 32):
+                maps[256 * k + s] = near_colour(rl, tuple(v * (1 - k / 32) for v in rl[s]), family + dark)
     open(os.path.join(DATA, 'COLOUR/BASERGB.RGB'), 'wb').write(base)
     open(os.path.join(DATA, 'COLOUR/COLOURMAPS'), 'wb').write(maps)
     iff = ILBM.read(open(os.path.join(FORK, 'HD2/REALITY2/ART/BaseRGBReMap'), 'rb').read())
@@ -269,9 +279,12 @@ def main():
     vga, vs, dos = Vga(), W.VSwap(), W.palette()
     _, first, sound = struct.unpack_from('<3H', open(os.path.join(W.DOS, 'VSWAP.WL6'), 'rb').read())
     old = [tuple(c) for c in ILBM.read(open(os.path.join(FORK, 'HD2/REALITY2/ART/BaseRGBReMap'), 'rb').read()).cmap]
-    rl = list(old)
-    play = H.Wad(W.WAD).by['PLAYPAL']
-    use = world_use([H.nearest_slot(tuple(play[3 * i:3 * i + 3]), old) for i in range(256)])
+    play = H.Wad(W.WAD).by['PLAYPAL']               # the engine's colours, some changed for our pictures (wolf_art.py)
+    rl = [old[0]] + [tuple(play[3 * i:3 * i + 3]) for i in range(1, 256)]
+    seen, use = world_use(range(256)), collections.Counter()
+    for s, n in seen.items():
+        for k, share in SHADES:                                               # further away it is darker
+            use[near_colour(rl, tuple(v * k for v in rl[s]))] += n * share
 
     img, weapons = bar(vga), guns(vs, sound)
     cuts = {n: trim(f) for n, f in weapons.items()}
@@ -309,14 +322,17 @@ def main():
             r2, t2 = list(rl), set(taken)
             fit(r2, b, n, use, 10, t2)
             err = sum(m * min(H.rgb_dist(c, r2[s]) for s in range(16 * b + 1, 16 * b + 16)) for c, m in n.items())
-            err += sum(min(H.rgb_dist(old[s], r2[k]) for k in range(1, 256)) * use[s] for s in t2 - taken)
+            err += sum(min(H.rgb_dist(rl[s], r2[k]) for k in range(1, 256)) * use[s] for s in t2 - taken)
             if best is None or err < best[0]:
                 best = err, b, r2, t2
         rows[slot], rl, taken = best[1], best[2], best[3]
-    for c in ((23, 47, 17), (39, 83, 29)):          # greens for the mutants and mossy walls in the dark, in the least missed slots
-        free = [s for s in range(48, 256) if s not in taken and s // 16 not in {7, 8, 14, *rows.values()}]
+    # greens for the mutants and mossy walls in the dark, teals for the steel walls, in the least missed slots
+    for c in ((23, 47, 17), (39, 83, 29), (0, 30, 30), (0, 46, 46)):
+        if c[0] == 0 and any(abs(r - c[0]) + abs(g - c[1]) + abs(b - c[2]) < 10 for r, g, b in rl):
+            continue                                # there is one already
+        free = [s for s in range(48, 256) if s not in taken and s not in MENU and s // 16 not in {7, 8, 14, *rows.values()}]
         s = min(free, key=lambda s: min(H.rgb_dist(rl[s], rl[k]) for k in range(1, 256) if k != s) * use[s])
-        print(f'dark green {c} takes slot {s} {rl[s]} (used {use[s]:.0f} times)')
+        print(f'dark {c} takes slot {s} {rl[s]} (used {use[s]:.0f} times)')
         rl[s] = c
         taken.add(s)
     changed = {s for s in range(256) if rl[s] != old[s]}

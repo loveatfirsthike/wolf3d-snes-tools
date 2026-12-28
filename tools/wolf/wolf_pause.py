@@ -15,6 +15,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'amirun')]
 import amiga                                                               # noqa: E402
 import wolf_hud as U                                                       # noqa: E402
 import wolf_data as W                                                      # noqa: E402
+from wolf_art import MENU                                                  # noqa: E402
 from wolf_engine import once, save                                         # noqa: E402
 from wolf_play import between, now                                         # noqa: E402
 from wolf_screens import BIG, P, PANEL, SMALL, Art                        # noqa: E402
@@ -23,6 +24,8 @@ COLS, ROWS = 32, 14
 FLOOR, LETTER, HEAD = 63, 59, 56                                           # colours of the game: palette 3 ...
 RED, LIGHT, SHADE = 46, 39, 38                                             # ... and 2, where no letters are
 AT = (20, 55)                                                              # the picture's corner on the screen
+GREYS = {2: 1, 12: 5, 11: 8, 10: 13, 9: 19, 8: 28}                         # of the gun, sprite palette 1; colour: brightness 0-31
+assert {FLOOR, LETTER, HEAD, RED, LIGHT, SHADE} | {144 + k for k in GREYS} == set(MENU)    # or the palette may change them
 CELL = 28                                                                  # Off/On wait here, right of the 3D window
 
 
@@ -144,7 +147,7 @@ def cursor(art):
     p = [[None if v == PANEL else sum(art.pal[v]) / 3 / 8 for v in r] for r in art.pic(P['gun'])]
     left = min(x for r in p for x, v in enumerate(r) if v is not None)
     rows = [y for y, r in enumerate(p) if any(v is not None for v in r)]
-    greys = {2: 1, 12: 5, 11: 8, 10: 13, 9: 19, 8: 28}                     # colour: brightness 0-31
+    greys = GREYS
     px, top = [[0] * 16 for _ in range(16)], (16 - len(rows)) // 2
     for y in rows:
         r = p[y][left:left + 12] + p[y][left + 15:left + 19]               # a barrel 3 pixels shorter

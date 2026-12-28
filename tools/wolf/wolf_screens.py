@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'heretic'), os.path.join(HERE, '..', 'amirun')]
 import wolf_data as W  # noqa: E402
 import wolf_hud as U  # noqa: E402
+import wolf_logo  # noqa: E402
 
 WIDE, HIGH = 256, 224
 EPISODE = int(os.environ.get('D2_EPISODE', 1))
@@ -120,10 +121,38 @@ def pixel_text(px, s, y, colour, x=None, right=None):
 
 
 def title(art):
-    """The DOS game's title, or your own picture (W.TITLE) with its lines at the bottom drawn again, dot by dot: letters
-    this small would only blur when a big picture is made smaller."""
-    if not os.path.isfile(W.TITLE):
-        return scaled(art, P['title'])
+    """Your own picture (W.TITLE) if there is one, else the DOS game's title from the player's VGAGRAPH: "FX" takes the place
+    of "3-D", and our two lines go under id's. All small letters are drawn dot by dot: they would only blur when a
+    big picture is made smaller."""
+    if os.path.isfile(W.TITLE):
+        return own_title()
+    from PIL import Image
+    red, ceiling, floor, screen = (168, 0, 0), 0x1d, 0x19, P['title']
+    p = [list(r) for r in art.pic(screen)]
+    logo, (x0, y0, x1, y1) = [r[227:300] for r in p[167:186]], (195, 51, 290, 93)
+    for y in range(167, 186):
+        p[y][227:300] = [floor] * 73
+    for y in range(y0, y1 + 4):                             # "3-D", but not the letters above it or the lamp
+        x2 = x1 if y < y1 else 230
+        p[y][x0:x2] = [ceiling] * (x2 - x0)
+    im = Image.new('RGB', (len(p[0]), len(p)))
+    im.putdata([art.pal[c] for r in p for c in r])
+    d = list(im.resize((WIDE, HIGH), Image.LANCZOS).getdata())
+    px = [d[y * WIDE:(y + 1) * WIDE] for y in range(HIGH)]
+    for j, (row, edge) in enumerate(zip(wolf_logo.SHAPE, wolf_logo.EDGE)):
+        for i, (c, e) in enumerate(zip(row, edge)):
+            if c != '.':
+                x, y, v, e = wolf_logo.AT[0] + i, wolf_logo.AT[1] + j, wolf_logo.COLOURS[c], int(e)
+                px[y][x] = tuple(round(((v >> s & 255) * e + b * (9 - e)) / 9) for s, b in zip((16, 8, 0), px[y][x]))
+    for j, row in enumerate(logo):                         # id's lines in their own size
+        px[178 + j][248 - 73:248] = [art.pal[c] for c in row]
+    pixel_text(px, 'CHANNEL 3 LABS, JEREMYSART.', 202, red, right=248)
+    pixel_text(px, "BUILT WITH RANDY LINDEN'S DOOM-FX", 211, red, right=248)
+    return px
+
+
+def own_title():
+    """W.TITLE with its lines at the bottom drawn again"""
     from PIL import Image
     im = Image.open(W.TITLE).convert('RGB').resize((WIDE, HIGH), Image.LANCZOS)
     d = list(im.getdata())
@@ -401,17 +430,6 @@ def menu_line(art, s, n, y, words, x=80, gun=48, light=None, value='0', w=WIDE):
     s.element(n + 1, 0, y, out, value)
 
 
-def pars():
-    """The par times, out of the DOS program: (minutes as a float, "mm:ss")"""
-    import re
-    for f in sorted(os.listdir(W.DOS)):
-        if f.lower().endswith('.exe'):
-            t = re.findall(rb'0\d:\d\d(?=\0)', open(os.path.join(W.DOS, f), 'rb').read())
-            if len(t) >= 48:
-                return [s.decode() for s in t]
-    return None
-
-
 def lettering(art, c, s, x, y, w=16):
     """The big letters of the tally screen, a little narrower if w < 16"""
     from PIL import Image
@@ -645,7 +663,7 @@ def write(art, made):
             size += len(s.layer.data)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(lambda n: m.run('XC', '-v', f'-iRLDATA:SCR/{n}', f'-oRLDATA:SCR/{n}.C'), jobs))
-    p = pars() or ['00:00'] * 60
+    p = W.pars() or ['00:00'] * 60
     import wolf_music as M
     pars_, starts, songs = [], [], M.ORDER
     for n in W.MAPS:
