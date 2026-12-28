@@ -4,8 +4,8 @@ Tools that turn **your own copy of Wolfenstein 3D** into one Super Nintendo cart
 Original Missions, all 30 floors, secret floors included.
 
 It runs on Randy Linden's *Reality Engine* from [DOOM-FX](https://github.com/RandalLinden/DOOM-FX), the engine behind
-SNES Doom (1995). The floors are the DOS game's own, tile by tile; walls, enemies and scenery wear the artwork of Laz
-Rojas' *WolfenDoom: The Original Missions*; the status bar, guns, menus, music and sounds come from the DOS game.
+SNES Doom (1995). Maps are ported directly from the PC original, tile by tile; walls, enemies and scenery used from Laz
+Rojas' *WolfenDoom: The Original Missions*; the status bar, guns, menus, music and sounds ported from the PC original.
 
 > **No game is included, and none will be.** There is no ROM, WAD, map, picture, sound or story text in this
 > repository, and please don't ask for them in the issues. You need your own legally obtained files.
