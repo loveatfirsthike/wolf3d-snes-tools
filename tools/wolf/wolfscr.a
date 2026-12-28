@@ -1,0 +1,1089 @@
+;**********************************************************************
+;*                                                                    *
+;*                       P R O J E C T :   R A G E                    *
+;*                                                                    *
+;*               WOLFENSTEIN: ALL SCREENS AROUND THE GAME             *
+;*                                                                    *
+;**********************************************************************
+
+	include	rage.i
+	include	snes.i
+	include	xfer.i
+	include	music.i
+
+	public	Legal
+	public	Logo2
+	public	Title
+	public	Score
+	public	WolfMenu
+	public	WolfPsyched
+	public	WolfEnding
+
+joyOK		equ	(joyA|joySTART|joyX|joyY)
+
+	SECTION	WOLFSCR,RELOC,BASE=$80000000,RORG=$400000
+	dpr	0
+	dbr	?
+;
+;	* * * * * * *       POWER ON: RATED PC-13       * * * * * * *
+;
+	mode	'AX'
+Legal
+	mode	'AX!'
+	lda	#sidRated
+	jsr	ScrLoad
+	jsl	FadeScreenOn
+	mode	'a!'
+	lda	#$01				; No NMI while the Music Driver loads
+	sta	NMITIMEN
+	jsl	_InitMusicDriver
+	mode	'a!'
+	lda	#$81
+	sta	NMITIMEN
+	mode	'AX!'
+	ldx	#60*2
+	jsr	ScrWait
+	jml	FadeScreenOff
+;
+;	* * * * * * *       CREDITS       * * * * * * *
+;
+	mode	'AX'
+Logo2
+	mode	'AX!'
+	lda	#sidCredits
+	jsr	ScrLoad
+	lda	#songTitle
+	jsr	ScrMusic
+	jsl	FadeScreenOn
+	mode	'AX!'
+	ldx	#60*6
+	jsr	ScrWait
+	jml	FadeScreenOff
+;
+;	* * * * * * *       TITLE       * * * * * * *
+;
+	mode	'AX'
+Title
+	mode	'AX!'
+	lda	#sidTitle
+	jsr	ScrLoad
+	lda	_MDSong				; Title Song still playing?
+	cmp	#songTitle
+	beq	TTL200
+	lda	#songTitle
+	jsr	ScrMusic
+TTL200
+	jsl	FadeScreenOn
+	mode	'AX!'
+	ldx	#60*15
+	jsr	ScrWait
+	bne	TTL900
+	jsl	FadeScreenOff
+	mode	'AX!'
+	lda	#sidCredits
+	jsr	ScrLoad
+	jsl	FadeScreenOn
+	mode	'AX!'
+	ldx	#60*10
+	jsr	ScrWait
+	bne	TTL900
+	jsl	FadeScreenOff
+	bra	Title
+TTL900
+	jml	FadeScreenOff
+
+;
+;	* * * * * * *       MAIN MENU       * * * * * * *
+;
+;	Carry Clear: Start a Game, .A = Level#
+;	Carry Set: Back to the Title
+;
+	mode	'AX'
+WolfMenu
+	mode	'AX!'
+	stz	ScrMain
+WMN100
+	lda	ScrMain
+	sta	MenuItem
+	lda	#sidMain
+	jsr	ScrLoad
+	lda	_MDSong
+	cmp	#songMenu
+	beq	WMN150
+	lda	#songMenu
+	jsr	ScrMusic
+WMN150
+	jsr	ScrMenu
+WMN200
+	bit	#joyB
+	beq	WMN220
+	jmp	WMN800
+WMN220
+	bit	#joyOK
+	bne	WMN300
+	jsr	ScrMenu2
+	bra	WMN200
+WMN300
+	lda	MenuItem
+	cmp	#2
+	bne	WMN302
+	lda	_SharpOn			; Sharp View: On/Off
+	eor	#$ffff
+	sta	_SharpOn
+	jsl	CheckSumVars
+	mode	'AX!'
+	jsr	ScrDraw
+	jsr	ScrMenu2
+	bra	WMN200
+WMN302
+	jsl	FadeScreenOff
+	mode	'AX!'
+	lda	MenuItem
+	sta	ScrMain
+	beq	WMN400
+	dec	a
+	beq	WMN310
+	dec	a
+	dec	a
+	beq	WMN320
+	dec	a
+	beq	WMN305
+	jmp	WMN900
+WMN305
+	ldx	#sidRead1
+	ldy	#sidReads
+	jsr	ScrPages
+	jmp	WMN100
+WMN310
+	jsr	ScrOptions
+	bra	WMN100
+WMN320
+	ldx	#sidControl
+	ldy	#1
+	jsr	ScrPages
+	jmp	WMN100
+;
+;	>>>   NEW GAME: EPISODE   <<<
+;
+WMN400
+	stz	MenuItem
+WMN410
+	lda	#sidEpisode
+	jsr	ScrLoad
+	jsr	ScrMenu
+WMN420
+	bit	#joyB
+	bne	WMN490
+	bit	#joyOK
+	bne	WMN500
+	jsr	ScrMenu2
+	bra	WMN420
+WMN490
+	jsl	FadeScreenOff
+	mode	'AX!'
+	jmp	WMN100
+;
+;	>>>   NEW GAME: SKILL   <<<
+;
+WMN500
+	jsl	FadeScreenOff
+	mode	'AX!'
+	lda	MenuItem
+	sta	ScrFirst
+	lda	#2
+	sta	MenuItem
+	lda	#sidSkill
+	jsr	ScrLoad
+	jsr	ScrMenu
+WMN520
+	bit	#joyB
+	bne	WMN590
+	bit	#joyOK
+	bne	WMN600
+	jsr	ScrMenu2
+	bra	WMN520
+WMN590
+	jsl	FadeScreenOff
+	mode	'AX!'
+	lda	ScrFirst
+	sta	MenuItem
+	bra	WMN410
+WMN600
+	jsl	FadeScreenOff
+	mode	'AX!'
+	lda	MenuItem
+	sta	_SkillLevel
+	jsl	CheckSumVars
+	mode	'AX!'
+	lda	ScrFirst
+	asl	a
+	tax
+	lda	>ScrStarts,x
+	clc
+	rtl
+WMN800
+	jsl	FadeScreenOff
+WMN900
+	mode	'AX!'
+	sec
+	rtl
+
+;
+;	* * * * * * *       SOUND MENU AND MUSIC TEST       * * * * * * *
+;
+	mode	'AX'
+ScrOptions
+	stz	MenuItem
+	stz	ScrSong
+	lda	#sidSound
+	jsr	ScrLoad
+	jsr	ScrMenu
+SOP200
+	bit	#joyB
+	bne	SOP900
+	bit	#(joyLEFT|joyRIGHT|joyL|joyR)
+	bne	SOP500
+	bit	#joyOK
+	beq	SOP800
+;
+	lda	MenuItem
+	beq	SOP300
+	dec	a
+	beq	SOP400
+	lda	ScrSong				; Play the chosen Song
+	asl	a
+	tax
+	lda	>ScrSongs,x
+	jsr	ScrPlay
+	bra	SOP800
+SOP300
+	lda	_MusicOn
+	eor	#$ffff
+	sta	_MusicOn
+	jsl	CheckSumVars
+	mode	'AX!'
+	jsr	ScrDraw
+	lda	#songMenu
+	jsr	ScrMusic
+	bra	SOP800
+SOP400
+	lda	_SoundsOn
+	eor	#$ffff
+	sta	_SoundsOn
+	jsl	CheckSumVars
+	mode	'AX!'
+	jsr	ScrDraw
+	bra	SOP800
+;
+;	>>>   NEXT/PREVIOUS SONG   <<<
+;
+SOP500
+	ldx	#2
+	stx	MenuItem
+	bit	#(joyLEFT|joyL)
+	bne	SOP520
+	lda	ScrSong
+	inc	a
+	cmp	#sidSongs
+	bcc	SOP540
+	lda	#0
+	bra	SOP540
+SOP520
+	lda	ScrSong
+	dec	a
+	bpl	SOP540
+	lda	#sidSongs-1
+SOP540
+	sta	ScrSong
+	jsr	ScrDraw
+SOP800
+	jsr	ScrMenu2
+	bra	SOP200
+SOP900
+	jsl	FadeScreenOff
+	mode	'AX!'
+	rts
+
+;
+;	* * * * * * *       PAGES       * * * * * * *
+;
+;	.X = First Screen#, .Y = #Screens
+;
+	mode	'AX'
+ScrPages
+	stx	ScrFirst
+	sty	ScrCount
+	stz	MenuItem
+SPG100
+	lda	ScrFirst
+	clc
+	adc	MenuItem
+	jsr	ScrLoad
+	jsl	FadeScreenOn
+	mode	'AX!'
+SPG200
+	ldx	#0
+	jsr	ScrWait
+	beq	SPG200
+	bit	#joyB
+	bne	SPG900
+	bit	#(joyLEFT|joyUP|joyL)
+	bne	SPG400
+	lda	MenuItem
+	inc	a
+	cmp	ScrCount
+	bcs	SPG900
+	bra	SPG500
+SPG400
+	lda	MenuItem
+	beq	SPG200
+	dec	a
+SPG500
+	sta	MenuItem
+	jsl	FadeScreenOff
+	mode	'AX!'
+	bra	SPG100
+SPG900
+	jsl	FadeScreenOff
+	mode	'AX!'
+	rts
+
+;
+;	* * * * * * *       GET PSYCHED!       * * * * * * *
+;
+;	Loads the Level's Song while the Bar grows
+;
+	mode	'AX'
+WolfPsyched
+	mode	'AX!'
+	stz	MenuItem
+	lda	#sidPsyched
+	jsr	ScrLoad
+	jsr	ScrDraw
+	jsl	FadeScreenOn
+	mode	'AX!'
+	ldy	#8
+	jsr	PsyBar
+	lda	Level
+	asl	a
+	tax
+	lda	>EMSONGTable,x
+	sta	_MDSong
+	jsr	ScrNoNMI
+	jsl	_LoadSong
+	jsr	ScrNMI
+	ldy	#16
+	jsr	PsyBar
+	ldx	#10
+	jsr	ScrFrames
+	jml	FadeScreenOff
+PsyBar
+	phy
+	jsr	ScrDraw
+	ldx	#2
+	jsr	ScrFrames
+	ply
+	cpy	MenuItem
+	beq	PSY900
+	inc	MenuItem
+	bra	PsyBar
+PSY900
+	rts
+
+;
+;	* * * * * * *       AN EPISODE ENDS       * * * * * * *
+;
+;	Carry Set: the Episode is over
+;
+	mode	'AX'
+WolfEnding
+	mode	'AX!'
+	lda	ScrLevel
+	asl	a
+	tax
+	lda	>ScrFloors+1,x
+	and	#$00ff
+	beq	WEN900
+	dec	a
+	asl	a
+	asl	a
+	pha
+	lda	#songEnd
+	jsr	ScrMusic
+	plx
+	lda	>ScrEnds+2,x
+	tay
+	lda	>ScrEnds,x
+	tax
+	jsr	ScrPages
+	sec
+	rtl
+WEN900
+	clc
+	rtl
+
+;
+;	* * * * * * *       FLOOR COMPLETED       * * * * * * *
+;
+	mode	'AX'
+Score
+	mode	'AX!'
+	lda	#sidTally
+	jsr	ScrLoad
+	lda	#songTally
+	jsr	ScrMusic
+;
+;	>>>   FLOOR   <<<
+;
+	lda	#10
+	sta	ScrNum+2
+	lda	ScrLevel
+	asl	a
+	tax
+	lda	>ScrFloors,x
+	and	#$00ff
+	cmp	#10
+	bcc	SCR200
+	stz	ScrNum+2
+	lda	#1
+SCR200
+	sta	ScrNum
+;
+;	>>>   TIME AND PAR   <<<
+;
+	phx
+	lda	PlayerLevelTime			; #Seconds in Level
+	cmp	#(99*60)+59
+	bcc	SCR220
+	lda	#(99*60)+59
+SCR220
+	sta	Temp4
+	ldy	#60
+	jsr	ScrDivide			; .A = Minutes, .X = Seconds
+	phx
+	ldx	#16
+	jsr	ScrTwo
+	pla
+	ldx	#20
+	jsr	ScrTwo
+	plx
+	lda	>ScrPars+1,x
+	and	#$00ff
+	sta	Temp4+2
+	lda	>ScrPars,x
+	and	#$00ff
+	phx
+	pha
+	ldx	#24
+	jsr	ScrTwo
+	lda	Temp4+2
+	ldx	#28
+	jsr	ScrTwo
+	pla					; Par in Seconds
+	plx
+	ldy	#60
+	jsr	ScrTimes
+	clc
+	adc	Temp4+2
+	sec					; 500 Points per Second below Par
+	sbc	Temp4
+	bcs	SCR240
+	lda	#0
+SCR240
+	sta	Temp4
+	asl	a
+	asl	a
+	clc
+	adc	Temp4
+	sta	ScrGoal
+;
+;	>>>   RATIOS   <<<
+;
+	lda	>EMTOTALKILLS
+	tay
+	lda	>NumKills
+	jsr	ScrRatio
+	sta	ScrGoal+2
+	lda	>EMTOTALSECRETS
+	tay
+	lda	>NumSecrets
+	jsr	ScrRatio
+	sta	ScrGoal+4
+	lda	>EMTOTALITEMS
+	tay
+	lda	>NumItems
+	jsr	ScrRatio
+	sta	ScrGoal+6
+;
+	stz	ScrNow
+	stz	ScrNow+2
+	stz	ScrNow+4
+	stz	ScrNow+6
+	jsr	ScrNumbers
+	jsl	FadeScreenOn
+	mode	'AX!'
+	lda	JOY1
+	sta	MenuJoyOld
+;
+;	>>>   COUNT UP   <<<
+;
+	stz	ScrFirst			; Which Number is Counting
+SCR400
+	ldx	#1				; Pressed? Show everything at once
+	jsr	ScrWait2
+	bne	SCR600
+	ldx	ScrFirst
+	lda	ScrNow,x
+	cmp	ScrGoal,x
+	beq	SCR500
+	cpx	#0
+	bne	SCR420
+	clc					; Bonus: 1000 Points at a time
+	adc	#10
+	bra	SCR440
+SCR420
+	clc
+	adc	#4
+SCR440
+	cmp	ScrGoal,x
+	bcc	SCR460
+	lda	ScrGoal,x
+SCR460
+	sta	ScrNow,x
+	jsr	ScrNumbers
+	bra	SCR400
+SCR500
+	cpx	#0				; 100%? 10000 Points
+	beq	SCR520
+	cmp	#100
+	bne	SCR520
+	jsr	ScrFull
+	jsr	ScrNumbers
+	ldx	#20
+	jsr	ScrFrames
+SCR520
+	inc	ScrFirst
+	inc	ScrFirst
+	lda	ScrFirst
+	cmp	#8
+	bne	SCR400
+	bra	SCR700
+;
+;	>>>   SHOW THE REST   <<<
+;
+SCR600
+	ldx	ScrFirst
+SCR620
+	lda	ScrGoal,x
+	cpx	#0
+	beq	SCR640
+	cmp	#100
+	bne	SCR640
+	sta	ScrNow,x
+	jsr	ScrFull
+	bra	SCR660
+SCR640
+	sta	ScrNow,x
+SCR660
+	inx
+	inx
+	cpx	#8
+	bne	SCR620
+	jsr	ScrNumbers
+SCR700
+;
+;	>>>   ADD THE BONUS TO THE SCORE: A LIFE EVERY 40000 POINTS   <<<
+;
+	lda	_PlayerShells
+	clc
+	adc	ScrNow
+	sta	_PlayerShells
+	lda	_PlayerCells
+	sec
+	sbc	ScrNow
+SCR720
+	beq	SCR740
+	bpl	SCR780
+SCR740
+	clc
+	adc	#400
+	pha
+	lda	_PlayerRockets
+	cmp	#9
+	bcs	SCR760
+	inc	_PlayerRockets
+SCR760
+	pla
+	bra	SCR720
+SCR780
+	sta	_PlayerCells
+;
+SCR800
+	ldx	#0
+	jsr	ScrWait
+	beq	SCR800
+	jsr	ScrSilence
+	jml	FadeScreenOff
+;
+;	* * * * * * *       10000 POINTS MORE       * * * * * * *
+;
+	mode	'AX'
+ScrFull
+	lda	ScrGoal
+	clc
+	adc	#100
+	sta	ScrGoal
+	lda	ScrNow
+	clc
+	adc	#100
+	sta	ScrNow
+	rts
+;
+;	* * * * * * *       BONUS AND RATIOS -> DIGITS       * * * * * * *
+;
+	mode	'AX'
+ScrNumbers
+	phx
+	lda	ScrNow				; Bonus / 100
+	bne	SNM200
+	lda	#10				; Just a 0
+	sta	ScrNum+4
+	sta	ScrNum+6
+	sta	ScrNum+8
+	sta	ScrNum+10
+	sta	ScrNum+12
+	stz	ScrNum+14
+	bra	SNM400
+SNM200
+	stz	ScrNum+12
+	stz	ScrNum+14
+	ldx	#10
+	ldy	#4
+	jsr	ScrDec
+SNM400
+	lda	ScrNow+2
+	ldx	#36
+	ldy	#3
+	jsr	ScrDec
+	lda	ScrNow+4
+	ldx	#42
+	ldy	#3
+	jsr	ScrDec
+	lda	ScrNow+6
+	ldx	#48
+	ldy	#3
+	jsr	ScrDec
+	jsr	ScrDraw
+	plx
+	rts
+;
+;	* * * * * * *       .A -> .Y DIGITS, THE LAST AT ScrNum+.X       * * * * * * *
+;
+	mode	'AX'
+ScrDec
+	phy
+	phx
+	ldy	#10
+	jsr	ScrDivide
+	txy					; Remainder
+	plx
+	pha
+	tya
+	sta	ScrNum,x
+	pla
+	ply
+	dex
+	dex
+	dey
+	beq	SDC900
+	cmp	#0
+	bne	ScrDec
+	lda	#10				; Nothing in front
+SDC400
+	sta	ScrNum,x
+	dex
+	dex
+	dey
+	bne	SDC400
+SDC900
+	rts
+;
+;	* * * * * * *       .A -> 2 DIGITS AT ScrNum+.X       * * * * * * *
+;
+	mode	'AX'
+ScrTwo
+	phx
+	ldy	#10
+	jsr	ScrDivide
+	txy
+	plx
+	sta	ScrNum,x
+	tya
+	sta	ScrNum+2,x
+	rts
+;
+;	* * * * * * *       .A / .Y -> .A, REMAINDER .X       * * * * * * *
+;
+	mode	'AX'
+ScrDivide
+	sta	WRDIVL
+	mode	'a!'
+	tya
+	sta	WRDIVB
+	mode	'A!'
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	ldx	_RDMPYL
+	lda	_RDDIVL
+	rts
+;
+;	* * * * * * *       .A * .Y -> .A       * * * * * * *
+;
+	mode	'AX'
+ScrTimes
+	mode	'a!'
+	sta	WRMPYA
+	tya
+	sta	WRMPYB
+	mode	'A!'
+	nop
+	nop
+	nop
+	nop
+	lda	_RDMPYL
+	rts
+;
+;	* * * * * * *       .A OF .Y IN PERCENT       * * * * * * *
+;
+	mode	'AX'
+ScrRatio
+	cpy	#0
+	beq	SRT900
+	phy
+	ldy	#100
+	jsr	ScrTimes
+	ply
+	jsr	ScrDivide
+	cmp	#100
+	bcc	SRT800
+	lda	#100
+SRT800
+	rts
+SRT900
+	tya
+	rts
+
+;
+;	* * * * * * *       SHOW A SCREEN (STILL DARK)       * * * * * * *
+;
+;	.A = Screen#
+;
+	mode	'AX'
+ScrLoad
+	pha
+	jsl	ScreenOff
+	jsl	InitSNES
+	mode	'AX!'
+	pla
+	asl	a
+	asl	a
+	asl	a
+	tax
+	lda	>ScrTable+6,x			; Layers
+	pha
+	lda	>ScrTable+4,x			; #Lines
+	sta	ScrLines
+	lda	>ScrTable+2,x			; Changing Parts
+	sta	MenuData
+	lda	#^ScrTable
+	sta	MenuData+2
+	lda	>ScrTable,x
+	tax
+	lda	#^ScrTable
+	jsl	XFer
+	jsl	InitNormalNMI
+	mode	'aX!'
+	lda	#$80				; Transfer RGB Palette to CGRAM
+	sta	RGBXfer
+	sta	VMAINC
+	lda	#3				; Mode3: BG1 256 Colours, BG2 16
+	sta	BGMODE
+	lda	#$7c				; BG1 Screen at $7c00
+	sta	BG1SC
+	lda	#$78				; BG2 Screen at $7800
+	sta	BG2SC
+	lda	#$50				; BG1 Chars @$0000, BG2 Chars @$5000
+	sta	BG12NBA
+	lda	#$ff				; Offset $FFFF
+	sta	BG1VOFS
+	sta	BG1VOFS
+	sta	BG2VOFS
+	sta	BG2VOFS
+	stz	BG1HOFS				; Offset $0000
+	stz	BG1HOFS
+	stz	BG2HOFS
+	stz	BG2HOFS
+	stz	MOSAIC
+	stz	SETINI
+	stz	CGSWSEL
+	stz	CGADSUB
+	stz	TS
+	mode	'AX!'
+	pla
+	mode	'a!'
+	sta	TM
+	mode	'A!'
+	rts
+
+;
+;	* * * * * * *       MENU       * * * * * * *
+;
+;	Returns .A = Button other than UP/DOWN
+;
+	mode	'AX'
+ScrMenu
+	jsr	ScrDraw
+	jsl	FadeScreenOn
+	mode	'AX!'
+ScrMenu2
+	ldx	#0
+	jsr	ScrWait
+	bit	#joyUP
+	bne	SMN200
+	bit	#(joyDOWN|joySELECT)
+	bne	SMN300
+	cmp	#0
+	beq	ScrMenu2
+	rts
+SMN200
+	lda	MenuItem
+	dec	a
+	bpl	SMN400
+	lda	ScrLines
+	dec	a
+	bra	SMN400
+SMN300
+	lda	MenuItem
+	inc	a
+	cmp	ScrLines
+	bcc	SMN400
+	lda	#0
+SMN400
+	sta	MenuItem
+	jsr	ScrDraw
+	bra	ScrMenu2
+
+;
+;	* * * * * * *       WAIT FOR A BUTTON       * * * * * * *
+;
+;	.X = #Frames (0 = 65536).  Returns .A = New Buttons, 0 = None
+;
+	mode	'AX'
+ScrWait
+	lda	JOY1
+	sta	MenuJoyOld
+ScrWait2
+	wai
+	lda	JOY1
+	tay
+	eor	MenuJoyOld
+	and	JOY1
+	sty	MenuJoyOld
+	bne	SWT900
+	dex
+	bne	ScrWait2
+	lda	#0
+SWT900
+	rts
+;
+;	* * * * * * *       WAIT .X FRAMES       * * * * * * *
+;
+	mode	'AX'
+ScrFrames
+	wai
+	dex
+	bne	ScrFrames
+	rts
+
+;
+;	* * * * * * *       MUSIC       * * * * * * *
+;
+;	.A = Module/Song
+;
+	mode	'AX'
+ScrMusic
+	ldx	_MusicOn
+	beq	ScrSilence
+ScrPlay
+	jsr	ScrNoNMI
+	jsl	_PlaySong
+	jsr	ScrNMI
+	rts
+ScrSilence
+	lda	#DCOM_FADE_AND_STOP
+	ldy	#$0201
+	jsl	__SendDriverCommand
+	mode	'AX!'
+	rts
+	mode	'AX'
+ScrNoNMI
+	pha
+	mode	'a!'
+	lda	#$01
+	sta	NMITIMEN
+	mode	'A!'
+	pla
+	rts
+ScrNMI
+	mode	'aX!'
+	lda	#$81
+	sta	NMITIMEN
+	mode	'AX!'
+	rts
+
+;
+;	* * * * * * *       DRAW THE CHANGING PARTS       * * * * * * *
+;
+;	(MenuData) = List: Kind, Offset in Map, #Bytes per Row, #Rows, Source.4, #Words per Variant, Value
+;
+sdKind		equ	Temp3+0
+sdDest		equ	Temp3+2
+sdWidth		equ	Temp3+4
+sdRows		equ	Temp3+6
+sdSource	equ	Temp4+0
+sdSize		equ	Temp4+4
+sdValue		equ	Temp4+6
+ScrMap		equ	MenuDeCompBuffer
+
+	mode	'AX'
+ScrDraw
+	lda	Temp4				; Keep the Caller's
+	pha
+	lda	Temp4+2
+	pha
+	lda	#0
+	ldx	#(32*32*2)-2
+SDR200
+	sta	>ScrMap,x
+	dex
+	dex
+	bpl	SDR200
+	ldy	#0
+SDR300
+	lda	[MenuData],y
+	bpl	SDR310
+	jmp	SDR900				; End of List
+SDR310
+	ldx	#0
+SDR320
+	lda	[MenuData],y
+	sta	sdKind,x
+	iny
+	iny
+	inx
+	inx
+	cpx	#16
+	bne	SDR320
+	phy
+;
+;	>>>   WHICH VARIANT?   <<<
+;
+	lda	sdKind
+	bne	SDR400
+	lda	MenuItem			; 0: the chosen Line's
+	bra	SDR600
+SDR400
+	cmp	#256
+	bne	SDR500
+	ldx	sdValue				; 256: the Value's
+	lda	$0,x
+	bra	SDR600
+SDR500
+	dec	a				; Line#: Dark/Bright
+	ldy	#0
+	cmp	MenuItem
+	bne	SDR520
+	iny
+SDR520
+	sty	Temp2
+	lda	#0
+	ldx	sdValue				; Switch Off/On
+	beq	SDR540
+	lda	$0,x
+	beq	SDR540
+	lda	#2
+SDR540
+	clc
+	adc	Temp2
+SDR600
+	ldy	sdSize
+	jsr	ScrTimes
+	asl	a				; (Words)
+	clc
+	adc	sdSource
+	sta	sdSource
+;
+;	>>>   COPY IT   <<<
+;
+	ldx	sdDest
+	ldy	#0
+SDR700
+	phx
+	lda	sdWidth
+	lsr	a
+	sta	Temp2
+SDR720
+	lda	[sdSource],y
+	sta	>ScrMap,x
+	iny
+	iny
+	inx
+	inx
+	dec	Temp2
+	bne	SDR720
+	pla
+	clc
+	adc	#(32*2)
+	tax
+	dec	sdRows
+	bne	SDR700
+	ply
+	jmp	SDR300
+;
+;	>>>   TO VRAM   <<<
+;
+SDR900
+	wai
+	mode	'a!'
+	lda	#%00000001			; A->B, Abs., Auto Inc,2-Add-WriteLH
+	sta	DMA0INC
+	lda	#<VMDATAL
+	sta	DMA0DEST
+	lda	#^ScrMap
+	sta	DMA0A1B
+	mode	'A!'
+	lda	#<ScrMap
+	sta	DMA0A1L
+	lda	#$7800
+	sta	VMADDL
+	lda	#(32*32*2)
+	sta	DMA0NUML
+	mode	'a!'
+	lda	#1
+	sta	MDMAEN
+	mode	'A!'
+	pla
+	sta	Temp4+2
+	pla
+	sta	Temp4
+	rts
+
+	mode	'@A@X'
+	include	wolfscr.i
+	include	wolfscrd.i
