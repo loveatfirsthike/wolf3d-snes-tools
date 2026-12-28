@@ -11,7 +11,7 @@ Better than, or not found in, the DOS game or SNES Doom.
 |---|---|
 | **All 30 floors of the three Original Missions on one cartridge**, secret floors included | The engine had room for 27; three more level slots were added |
 | **Two pictures on one cartridge: normal and Sharp View** | Sharp View doubles the detail from left to right and can be switched at any time, even in mid-fight. It suits an overclocked Super FX |
-| **Richer walls, enemies and scenery**, from *WolfenDoom: The Original Missions* | Wolfenstein's look with more depth and colour than the DOS pictures |
+| **Richer walls and doors**, the shaded versions id Software made for Doom II's secret levels | Wolfenstein's look with more depth than the DOS walls |
 | **Doors slide sideways and are set into the wall** | They move like the DOS game's; SNES Doom's only go up. Enemies open them too |
 | **An automap in Wolfenstein's lettering** | The DOS game has none. It shows only what you have seen, and a secret wall looks like any other wall |
 | **Enemies seen from the front, the side and the back** | SNES Doom's always face you. Here you can see where a guard is looking and sneak up on him |

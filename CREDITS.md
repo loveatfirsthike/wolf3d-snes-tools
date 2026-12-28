@@ -23,10 +23,11 @@ As listed on the game's own credits screen.
 | Additional Programming | Jason Blochowiak |
 | Biz | Jay Wilbur |
 
-## WolfenDoom: The Original Missions
+## The artwork
 
-**Laz Rojas**, who rebuilt all of Wolfenstein's walls, enemies and scenery for Doom II. This project uses his artwork from
-your own copy, not his levels.
+The enemies, scenery, walls and doors are **id Software's**: from Wolfenstein 3D, and from the shaded versions of its walls
+and doors that id made for the secret levels of Doom II. The tools read them from your own files, some of them from
+`original.wad` (*WolfenDoom: The Original Missions*), a fan conversion that carries this artwork.
 
 ## The engine: Doom for the Super NES (Sculptured Software / Williams Entertainment, 1995)
 
