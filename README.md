@@ -1,4 +1,5 @@
-# Wolfenstein FX: Wolfenstein 3D for the SNES, build tools
+# Wolfenstein FX: 
+A PC-DOS accurate Wolfenstein 3D for the SNES, and it's build tools
 
 Tools that turn **your own copy of Wolfenstein 3D** into one Super Nintendo cartridge for the Super FX 2 chip: the three
 Original Missions, all 30 floors, secret floors included.
