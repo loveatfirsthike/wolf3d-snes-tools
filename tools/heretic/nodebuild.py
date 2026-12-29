@@ -30,6 +30,8 @@ def _parse(lumps):
 
 
 class Builder:
+    rule = None              # (cost of a split, gain for each seg on the partition, weight of the imbalance) or the plain rule
+
     def __init__(self, verts, lines, sides):
         used = sorted({v for l in lines for v in l[:2]})
         remap = {v: i for i, v in enumerate(used)}
@@ -82,7 +84,14 @@ class Builder:
         back += ns
         if back == 0 or front == 0:
             return None
+        if self.rule:
+            split, gain, balance = self.rule
+            return balance * abs(int(front) - int(back)) + split * int(ns) - gain * int(on.sum())
         return abs(int(front) - int(back)) + SPLIT_COST * int(ns)
+
+    def size(self):
+        """Bytes in the ROM (the engine's own records)"""
+        return 28 * len(self.nodes) + 11 * len(self.segs_out) + 4 * len(self.verts) + 4 * len(self.ssectors)
 
     def convex(self, segs):
         for s in segs:
@@ -201,10 +210,15 @@ def _seg_hits_box(ax, ay, bx, by, x0, y0, x1, y1):
     return True
 
 
-def build(lumps):
+def build(lumps, rules=(None,)):
+    """rules: ways to choose the partitions (Builder.rule); the smallest result is taken"""
     verts, lines, sides = _parse(lumps)
-    b = Builder(verts, lines, sides)
-    root = b.build(b.initial_segs())
+    made = []
+    for rule in rules:
+        b = Builder(verts, lines, sides)
+        b.rule = rule
+        made.append((b, b.build(b.initial_segs())))
+    b, root = min(made, key=lambda m: m[0].size()) if len(made) > 1 else made[0]
     if root & 0x8000:                         # single convex area: Doom still needs one node
         b.nodes.append(((0, 0, 1, 0), b.bbox(b.segs_out), b.bbox(b.segs_out), root, root))
     out = dict(lumps)

@@ -41,6 +41,9 @@ KEY_COL = 22                                        # tile column of the keys
 SCORE_X, DIGIT_Y, PITCH = 26, 12, 8
 FACE, GRIN, GONE = 109, 131, 130                    # VGAGRAPH chunks: 7 x 3 faces, the gatling gun grin, dead
 DIGITS, GUNS, GOLD, SILVER = 99, 91, 96, 97
+STATUS = 86
+if W.SPEAR:
+    STATUS, FACE, GRIN, GONE, DIGITS, GUNS, GOLD, SILVER = 90, 119, 141, 140, 109, 101, 106, 107
 # engine slot -> (its DOS frames, engine weapon number, Cutter file name)
 WEAPONS = {'Fist': (0, 0, 'PUNG'), 'Pistol': (5, 1, 'PISG'), 'ShotGun': (10, 2, 'SHTG'), 'ChainGun': (15, 4, 'CHGG')}
 SCALE = 2
@@ -49,8 +52,7 @@ LIMIT_OAM, LIMIT_ALL = 90, 204                      # sprites of one gun frame /
 
 class Vga:
     def __init__(self):
-        rd = lambda n: open(os.path.join(W.DOS, n + '.WL6'), 'rb').read()  # noqa: E731
-        head, self.data, tree = rd('VGAHEAD'), rd('VGAGRAPH'), rd('VGADICT')
+        head, self.data, tree = (W.game_file(n) for n in ('VGAHEAD', 'VGAGRAPH', 'VGADICT'))
         self.off = [head[i] | head[i + 1] << 8 | head[i + 2] << 16 for i in range(0, len(head) - 2, 3)]
         self.nodes = [struct.unpack_from('<2H', tree, 4 * i) for i in range(255)]
         table = self.chunk(0)
@@ -78,7 +80,7 @@ class Vga:
 
 
 def bar(vga):
-    dos = vga.pic(86)
+    dos = vga.pic(STATUS)
     img = [[BODY] * BAR_W for _ in range(BAR_H)]
     for name, (x, w) in BOXES.items():
         for y in range(BAR_H):
@@ -277,7 +279,7 @@ def tile_data(rows):
 
 def main():
     vga, vs, dos = Vga(), W.VSwap(), W.palette()
-    _, first, sound = struct.unpack_from('<3H', open(os.path.join(W.DOS, 'VSWAP.WL6'), 'rb').read())
+    _, first, sound = struct.unpack_from('<3H', W.game_file('VSWAP'))
     old = [tuple(c) for c in ILBM.read(open(os.path.join(FORK, 'HD2/REALITY2/ART/BaseRGBReMap'), 'rb').read()).cmap]
     play = H.Wad(W.WAD).by['PLAYPAL']               # the engine's colours, some changed for our pictures (wolf_art.py)
     rl = [old[0]] + [tuple(play[3 * i:3 * i + 3]) for i in range(1, 256)]

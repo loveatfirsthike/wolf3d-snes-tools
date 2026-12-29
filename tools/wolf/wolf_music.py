@@ -32,9 +32,15 @@ EPISODES = [
     ['NAZI_OMI', 'PREGNANT', 'GOINGAFT', 'HEADACHE', 'NAZI_OMI', 'PREGNANT', 'HEADACHE', 'GOINGAFT', 'WARMARCH', 'DUNGEON'],
     ['INTROCW3', 'NAZI_RAP', 'TWELFTH', 'ZEROHOUR'] * 2 + ['ULTIMATE', 'PACMAN'],
 ]
+if W.NOCTURNAL:                                         # the same songs again, but for the last floor's
+    EPISODES[2][9] = 'FUNKYOU'
 TITLE, BETWEEN = 'NAZI_NOR', 'ENDLEVEL'                 # modules 2 and 3 are fixed in the engine
 VICTORY, STORY_MODULE = 'URAHERO', 20                   # ... and 20 is the story screens'
 OTHERS = ['WONDERIN', 'ROSTER']                         # menu, high scores
+if W.SPEAR:                                             # by floor, 1-21
+    EPISODES = [['XTIPTOE', 'XFUNKIE', 'XDEATH', 'XGETYOU', 'ULTIMATE', 'DUNGEON', 'GOINGAFT', 'POW', 'TWELFTH', 'ULTIMATE', 'NAZI_OMI',
+                 'GETTHEM', 'SUSPENSE', 'SEARCHN', 'ZEROHOUR', 'ULTIMATE', 'XPUTIT', 'ULTIMATE', 'XJAZNAZI', 'XFUNKIE', 'XEVIL']]
+    TITLE, VICTORY, OTHERS = 'XTOWER2', 'XTHEEND', ['WONDERIN', 'XAWARD']
 ORDER = list(dict.fromkeys([TITLE, BETWEEN] + sum(EPISODES, []) + OTHERS))
 ORDER.insert(STORY_MODULE - 2, VICTORY)
 MODULE = {name: 2 + i for i, name in enumerate(ORDER)}
@@ -43,6 +49,7 @@ VOICES = 7
 OPS = [0, 1, 2, 8, 9, 10, 16, 17, 18]                   # channel -> its first operator
 BSNS, WAVES, ENVS = range(54, 99), range(45, 69), range(9, 58)
 SLOT = .02                                              # seconds, one step of the driver's envelopes
+MOST = 14                                               # instruments in a song
 LENGTHS = 3                                             # envelopes per instrument
 DRIVER_HZ = 4000                                        # sample rate the driver plays at tuning 0, note 45
 LOUD = 32.0                                             # a song's loudness (volume()): that of the Doom II cartridge's songs
@@ -299,6 +306,14 @@ def track(tr, length, tempo, first, scale):
 def convert(n):
     name, ev, end = A.song(n)
     ns = notes(ev, end)
+    alone = {x['patch'] for x in ns}
+    for step in range(2, 16):                               # a sound that brightens little by little: in bigger steps
+        if len({x['patch'] for x in ns}) <= MOST:
+            break
+        for x in ns:
+            p = x['patch']
+            if sum(q[:1] + q[2:] == p[:1] + p[2:] for q in alone) > 4:
+                x['patch'] = (p[0], p[1] & 0xC0 | (p[1] & 63) // step * step, *p[2:])
     groups = collections.OrderedDict()
     for x in ns:
         groups.setdefault(x['patch'], []).append(x)
@@ -396,13 +411,15 @@ def volume(ram, number):
 
 
 def floor_song(label):
-    """'EPISODE 1 FLOOR 4' -> song name"""
+    """'EPISODE 1 FLOOR 4' or 'FLOOR 4' -> song name"""
+    if W.SPEAR:
+        return EPISODES[0][int(label.split()[1]) - 1]
     _, e, _, f = label.split()
-    return EPISODES[int(e) - 1][int(f) - 1]
+    return EPISODES[int(e) - 1 - W.FIRST][int(f) - 1]
 
 
 def main():
-    index = {A.song(n)[0]: n for n in range(27)}
+    index = {A.song(n)[0]: n for n in range(24 if W.SPEAR else 27)}
     want = [index[n] for n in ORDER]
     with concurrent.futures.ProcessPoolExecutor(max(1, min(len(want), (os.cpu_count() or 2) - 2))) as ex:
         built = dict(ex.map(convert, want))
@@ -433,9 +450,10 @@ def main():
     j = t.index('\n;\n', i)
     names = [x.strip().strip('"') for x in t[t.index('\nEMNames\n'):].split('dc.b\t')[1:]]
     names = [x.split('"')[0] for x in names[:30]]
+    names += [''] * (30 - len(names))
     rows = []
     for s in range(30):
-        n = floor_song(names[s]) if names[s].startswith('EPISODE') else ORDER[2]
+        n = floor_song(names[s]) if 'FLOOR' in names[s] else ORDER[2]
         rows.append(f'\tdc.w\t(({MODULE[n]}<<8)|{song_number(n)})\t\t\t; {names[s]}: {n}\n')
     save('rllevels.a', t[:i] + 'EMSONGTable\n' + ''.join(rows).rstrip('\n') + t[j:])
     print(''.join(rows))

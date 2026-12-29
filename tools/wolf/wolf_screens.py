@@ -3,7 +3,9 @@ lettering and texts in the player's own copy of the DOS game (VGAGRAPH), laid ou
 
 Every screen is one 256 colour picture (Mode 3, BG1). What changes on it (menu lines, switches, numbers) is drawn in
 16 colours on BG2 from ready-made pieces of map. Writes DATA/SCR/* and HD/source/wolfscr.i. Run after wolf_music.py."""
+import contextlib
 import os
+import re
 import struct
 import sys
 
@@ -12,6 +14,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'heretic'), os.path.join(HERE, '.
 import wolf_data as W  # noqa: E402
 import wolf_hud as U  # noqa: E402
 import wolf_logo  # noqa: E402
+import wolf_spear  # noqa: E402
 
 WIDE, HIGH = 256, 224
 EPISODE = int(os.environ.get('D2_EPISODE', 1))
@@ -21,6 +24,13 @@ TEAL, PAPER = 0x7f, 0x11
 SMALL, BIG = 1, 2                                   # the two fonts
 P = {'gun': 11, 'off': 13, 'on': 14, 'options': 10, 'control': 26, 'face': 19, 'episode': 30, 'bj': 43, 'bj2': 84,
      'title': 87, 'credits': 89, 'psyched': 134, 'digit': 45, 'letter': 55, 'colon': 44, 'percent': 81}
+RATED, BIG_LETTERS = 88, 44                         # PC-13; the tally's lettering: colon, digits, percent, A-Z, !, '
+FOOT = EDGE                                         # what the buttons do
+if W.SPEAR:                                         # its menus are blue
+    BORDER, PANEL, DARK, EDGE, STRIPE = 0x99, 0x9d, 0x9b, 0x93, 0x9c
+    FOOT = READ
+    P = {'gun': 5, 'off': 7, 'on': 8, 'options': 16, 'control': 15, 'face': 21, 'bj': 36, 'bj2': 77, 'credits': 92, 'psyched': 149}
+    RATED, BIG_LETTERS, BACKDROP = 91, 37, 3
 
 
 class Art(U.Vga):
@@ -107,16 +117,27 @@ PIXELS = {k: v.split() for k, v in {
     '-': '... ... ... ### ... ...', ' ': '.. .. .. .. .. ..'}.items()}
 
 
-def pixel_text(px, s, y, colour, x=None, right=None):
-    """-> x after the last letter"""
+# ... and 5 high, for Spear of Destiny's golden lines
+TINY = {k: v.split() for k, v in {
+    'A': '.#. #.# ### #.# #.#', 'B': '##. #.# ##. #.# ##.', 'C': '.## #.. #.. #.. .##', 'D': '##. #.# #.# #.# ##.', 'E': '### #.. ##. #.. ###',
+    'F': '### #.. ##. #.. #..', 'H': '#.# #.# ### #.# #.#', 'I': '# # # # #', 'J': '..# ..# ..# #.# .#.', 'L': '#.. #.. #.. #.. ###',
+    'M': '#...# ##.## #.#.# #...# #...#', 'N': '#..# ##.# #.## #..# #..#', 'O': '.#. #.# #.# #.# .#.', 'R': '##. #.# ##. #.# #.#',
+    'S': '.## #.. .#. ..# ##.', 'T': '### .#. .#. .#. .#.', 'U': '#.# #.# #.# #.# ###', 'W': '#...# #...# #.#.# ##.## #...#',
+    'X': '#.# #.# .#. #.# #.#', 'Y': '#.# #.# .#. .#. .#.', '3': '##. ..# .#. ..# ##.', ',': '.. .. .. .# #.', '.': '. . . . #',
+    "'": '# # . . .', '-': '.. .. ## .. ..', ' ': '.. .. .. .. ..'}.items()}
+GOLD = (0xffe860, 0xffc830, 0xf8a010, 0xe07c08, 0xb85800)               # row by row, as the title's letters
+
+
+def pixel_text(px, s, y, colour, x=None, right=None, font=PIXELS):
+    """colour: one, or one for each row. -> x after the last letter"""
     if x is None:
-        x = right - sum(len(PIXELS[c][0]) + 1 for c in s) + 1
+        x = right - sum(len(font[c][0]) + 1 for c in s) + 1
     for c in s:
-        for j, row in enumerate(PIXELS[c]):
+        for j, row in enumerate(font[c]):
             for i, v in enumerate(row):
                 if v == '#':
-                    px[y + j][x + i] = colour
-        x += len(PIXELS[c][0]) + 1
+                    px[y + j][x + i] = colour[j] if isinstance(colour, list) else colour
+        x += len(font[c][0]) + 1
     return x
 
 
@@ -126,6 +147,8 @@ def title(art):
     big picture is made smaller."""
     if os.path.isfile(W.TITLE):
         return own_title()
+    if W.SPEAR:
+        return spear_title(art)
     from PIL import Image
     red, ceiling, floor, screen = (168, 0, 0), 0x1d, 0x19, P['title']
     p = [list(r) for r in art.pic(screen)]
@@ -139,15 +162,62 @@ def title(art):
     im.putdata([art.pal[c] for r in p for c in r])
     d = list(im.resize((WIDE, HIGH), Image.LANCZOS).getdata())
     px = [d[y * WIDE:(y + 1) * WIDE] for y in range(HIGH)]
-    for j, (row, edge) in enumerate(zip(wolf_logo.SHAPE, wolf_logo.EDGE)):
-        for i, (c, e) in enumerate(zip(row, edge)):
-            if c != '.':
-                x, y, v, e = wolf_logo.AT[0] + i, wolf_logo.AT[1] + j, wolf_logo.COLOURS[c], int(e)
-                px[y][x] = tuple(round(((v >> s & 255) * e + b * (9 - e)) / 9) for s, b in zip((16, 8, 0), px[y][x]))
+    letters_fx(px, wolf_logo.AT, wolf_logo.COLOURS, wolf_logo.SHAPE, wolf_logo.EDGE)
+    if W.NOCTURNAL:
+        pixel_text(px, 'THE NOCTURNAL MISSIONS', 97, (200, 200, 200), right=246)
     for j, row in enumerate(logo):                         # id's lines in their own size
         px[178 + j][248 - 73:248] = [art.pal[c] for c in row]
     pixel_text(px, 'CHANNEL 3 LABS, JEREMYSART.', 202, red, right=248)
     pixel_text(px, "BUILT WITH RANDY LINDEN'S DOOM-FX", 211, red, right=248)
+    return px
+
+
+def letters_fx(px, at, colours, shape, edges):
+    for j, (row, edge) in enumerate(zip(shape, edges)):
+        for i, (c, e) in enumerate(zip(row, edge)):
+            if c != '.':
+                x, y, v, e = at[0] + i, at[1] + j, colours[c], int(e)
+                px[y][x] = tuple(round(((v >> s & 255) * e + b * (9 - e)) / 9) for s, b in zip((16, 8, 0), px[y][x]))
+
+
+def with_table(art, chunks, table):
+    """Whole pictures that come with 256 colours of their own, one below the other -> rows of (r, g, b)"""
+    v = art.chunk(table)
+    pal = [tuple(c * 255 // 63 for c in v[3 * i:3 * i + 3]) for i in range(256)]
+    return [[pal[c] for c in r] for n in chunks for r in art.pic(n)]
+
+
+def smaller(rows, w=WIDE, h=HIGH):
+    from PIL import Image
+    im = Image.new('RGB', (len(rows[0]), len(rows)))
+    im.putdata([c for r in rows for c in r])
+    d = list(im.resize((w, h), Image.LANCZOS).getdata())
+    return [d[y * w:(y + 1) * w] for y in range(h)]
+
+
+def spear_title(art):
+    """Spear of Destiny's title from the player's VGAGRAPH, with "FX" behind its name and our two lines at the bottom right.
+    id's line goes above them in its own size; the foot of the tower lies in the dark there."""
+    rows = with_table(art, (79, 80), 153)
+    night, at, x0, x1 = rows[196][20], range(188, 197), 40, 176
+    line = [[c if max(c) > 40 else None for c in rows[y][x0:x1]] for y in at]
+    for y in at:
+        rows[y][x0:x1] = [rows[y][30]] * (x1 - x0)
+        rows[y][297:] = [rows[y][316]] * 23
+    px = smaller(rows)
+    for y in range(186, HIGH):                              # (the "y" of "Destiny" hangs down on the left)
+        for x in range(150 if y < 198 else 0, WIDE):
+            share = max(0, 1 - (y - 186) / 9)
+            px[y][x] = tuple(round(a * share + b * (1 - share)) for a, b in zip(px[y][x], night))
+    letters_fx(px, wolf_logo.SPEAR_AT, wolf_logo.SPEAR_COLOURS, wolf_logo.SPEAR_SHAPE, wolf_logo.SPEAR_EDGE)
+    last = max(x for r in line for x, v in enumerate(r) if v)
+    for j, r in enumerate(line):
+        for x, v in enumerate(r):
+            if v:
+                px[195 + j][247 - last + x] = tuple(min(255, round(k * 1.6)) for k in v)
+    gold = [(c >> 16, c >> 8 & 255, c & 255) for c in GOLD]
+    pixel_text(px, 'CHANNEL 3 LABS, JEREMYSART.', 207, gold, right=248, font=TINY)
+    pixel_text(px, "BUILT WITH RANDY LINDEN'S DOOM-FX", 214, gold, right=248, font=TINY)
     return px
 
 
@@ -171,6 +241,36 @@ def own_title():
     return px
 
 
+def spear_credits(art):
+    """The same for Spear of Destiny's, on its water: the letters are cut out along their edges."""
+    p, c = art.pic(P['credits']), water(art)
+    for y in range(18, 43):                         # the black band with the long arrow
+        for x in range(WIDE):
+            c.px[y - 8][x] = p[y][x if x < 128 else x + 64]
+    c.pic(P['credits'], 128 - 22, 6, (138, 14, 182, 54))
+    blue = {1, *range(140, 161)}
+    for box, x, y in (((153, 58, 168, 68), 128, 48), ((9, 74, 104, 108), 62, 62), ((203, 74, 314, 97), 190, 62), ((128, 74, 193, 108), 128, 102),
+                      ((54, 121, 131, 143), 62, 144), ((174, 121, 285, 143), 184, 144), ((143, 157, 174, 168), 128, 170),
+                      ((122, 173, 199, 198), 70, 184), ((214, 168, 318, 198), 184, 184)):
+        for yy in range(box[1], min(box[3], 200)):
+            for xx in range(box[0], box[2]):
+                if p[yy][xx] not in blue:
+                    c.px[y + yy - box[1]][x - (box[2] - box[0]) // 2 + xx - box[0]] = p[yy][xx]
+    return c
+
+
+def water(art, w=64, h=64):
+    """Spear of Destiny's backdrop: one piece of it again and again, the one whose edges fit best"""
+    p = art.pic(BACKDROP)
+    grey = [[sum(art.pal[v]) for v in r] for r in p]
+    apart = lambda a, b: sum((m - n) ** 2 for m, n in zip(a, b))  # noqa: E731
+    _, x0, y0 = min((apart(grey[y][x:x + w], grey[y + h][x:x + w]) + apart([r[x] for r in grey[y:y + h]], [r[x + w] for r in grey[y:y + h]]), x, y)
+                    for y in range(0, 200 - h, 4) for x in range(0, 320 - w, 4))
+    c = Canvas(art)
+    c.px = [[p[y0 + y % h][x0 + x % w] for x in range(WIDE)] for y in range(HIGH)]
+    return c
+
+
 def credits(art):
     """The credits are 320 wide: each block of names is cut out whole and the blocks move together."""
     p = art.pic(P['credits'])
@@ -189,22 +289,24 @@ def credits(art):
 
 
 def backdrop(art, head=None, footer=True):
-    c = Canvas(art, BORDER)
+    c = water(art) if W.SPEAR else Canvas(art, BORDER)
     if head:
         c.box(0, 18, WIDE, 24, 0), c.box(0, 40, WIDE, 1, STRIPE)
         w = art.size[P[head] - 3][0]
         c.pic(P[head], (WIDE - w) // 2, 8)
     if footer:
         x = c.text('A', 78, 206, TEXT, SMALL)
-        x = c.text(' SELECT   ', x, 206, EDGE, SMALL)
+        x = c.text(' SELECT   ', x, 206, FOOT, SMALL)
         x = c.text('B', x, 206, TEXT, SMALL)
-        c.text(' BACK', x, 206, EDGE, SMALL)
+        c.text(' BACK', x, 206, FOOT, SMALL)
     return c
 
 
 # the letters of "Sound" on the DOS game's plaques: (plaque, x from, x to, y from, y to, up or down)
 SOUND = [(90, 109, 129, 12, 45, -2), (26, 47, 62, 10, 42, 0), (27, 31, 47, 18, 41, 0), (26, 62, 79, 18, 42, 0),
          (28, 88, 110, 10, 42, -1)]
+if W.SPEAR:
+    SOUND = [(28, 39, 60, 10, 42, 0), (27, 54, 71, 17, 42, 0), (9, 30, 47, 17, 41, 2), (16, 102, 119, 16, 40, 3), (27, 88, 110, 10, 42, 0)]
 
 
 def sound_plaque(art, c, y=8):
@@ -219,8 +321,9 @@ def sound_plaque(art, c, y=8):
 
 
 READ_THIS = (3, 5, 11)                              # its story and its hints; the rest is about ordering
-MAIN = ['New Game', 'Sound', 'Sharp View', 'Control', 'Read This!', 'Back to Title']
-NAMES = ['Escape from Wolfenstein', 'Operation: Eisenfaust', 'Die, Fuhrer, Die!']
+MAIN = ['New Game', 'Sound', 'Sharp View', 'Control', *([] if W.SPEAR else ['Read This!']), 'Back to Title']
+NAMES = ['A Dark Secret', 'Trail of the Madman', 'Confrontation'] if W.NOCTURNAL else \
+        ['Escape from Wolfenstein', 'Operation: Eisenfaust', 'Die, Fuhrer, Die!']
 SKILLS = ['Can I play, Daddy?', "Don't hurt me.", "Bring 'em on!", 'I am Death incarnate!']
 
 
@@ -313,8 +416,11 @@ SONGS = {'NAZI_NOR': 'Title', 'ENDLEVEL': 'End of Level', 'GETTHEM': 'Get Them B
          'CORNER': 'Enemy Around the Corner', 'NAZI_OMI': 'The Nazi Anthem', 'PREGNANT': 'Lurking...',
          'GOINGAFT': 'Going After Hitler', 'HEADACHE': 'Pounding Headache', 'DUNGEON': 'Into the Dungeons',
          'INTROCW3': 'Kill the S.O.B.', 'NAZI_RAP': 'The Nazi Rap', 'TWELFTH': 'Twelfth Hour', 'ZEROHOUR': 'Zero Hour',
-         'ULTIMATE': 'Ultimate Conquest', 'PACMAN': 'Wolf Pac', 'WONDERIN': 'Wondering About My Loved Ones',
-         'ROSTER': 'Roster', 'URAHERO': "You're a Hero"}
+         'ULTIMATE': 'Ultimate Conquest', 'PACMAN': 'Wolf Pac', 'FUNKYOU': 'Funk You!', 'WONDERIN': 'Wondering About My Loved Ones',
+         'ROSTER': 'Roster', 'URAHERO': "You're a Hero", 'XTIPTOE': 'Tiptoeing Around', 'XFUNKIE': 'Funkie Colonel Bill',
+         'XDEATH': 'Death to the Nazis', 'XGETYOU': 'The SS Gonna Get You', 'XPUTIT': "Puttin' It to the Enemy",
+         'XJAZNAZI': "Jazzin' Them Nazis", 'XEVIL': 'Evil Incarnate', 'XTOWER2': 'The Tower', 'XTHEEND': 'Is This the End?',
+         'XAWARD': 'Award Ceremony'}
 CONTROLS = [('D-Pad', 'Move and turn'), ('Y', 'Fire'), ('A', 'Open doors, push walls'), ('B', 'Run'),
             ('X', 'Next weapon'), ('L  R', 'Step sideways'), ('Select', 'Map'), ('Start', 'Menu')]
 TEXT_COLOURS = 48                                   # colours 0-47 belong to BG2 (three palettes), the rest to the picture
@@ -372,15 +478,24 @@ def planar(cell, bits):
 class Screen:
     """One picture and what changes on it. elements: (kind, x, y, w, h, data offset, bytes per variant, value)
     kind 0: variant = the chosen line; n: (value * 2 +) 1 if line n is chosen; 256: variant = value"""
-    def __init__(self, picture, lines=0, layer=None):
+    def __init__(self, picture, lines=0, layer=None, tiles=False, shades=0):
         self.picture, self.lines, self.layer, self.elements = picture, lines, layer, []
+        self.shades, self.tiles, self.mates, self.which = shades, tiles, [], 0                   # see as_tiles
 
     def element(self, kind, x, y, variants, value='0'):
         assert len({(c.w, c.h) for c, _ in variants}) == 1 and x % 8 == y % 8 == 0
         maps = [self.layer.piece(c, pick) for c, pick in variants]
-        at = self.layer.add([n for m in maps for n in m])
         c = variants[0][0]
-        self.elements.append((kind, x // 8, y // 8, c.w // 8, c.h // 8, at, len(maps[0]) * 2, value))
+        w, h = c.w // 8, c.h // 8
+        if W.SPEAR:                                         # the margins that are empty in all of them need no room
+            full = [k for k in range(w * h) if any(m[k] for m in maps)]
+            if full:
+                x0, x1, y0, y1 = min(k % w for k in full), max(k % w for k in full) + 1, full[0] // w, full[-1] // w + 1
+                maps = [[m[r * w + k] for r in range(y0, y1) for k in range(x0, x1)] for m in maps]
+                x, y, w, h = x + 8 * x0, y + 8 * y0, x1 - x0, y1 - y0
+        at = self.layer.add([n for m in maps for n in m])
+        assert len(maps[0]) < 256 or len(maps) == 1, 'too big for ScrTimes'
+        self.elements.append((kind, x // 8, y // 8, w, h, at, len(maps[0]) * 2, value))
 
     def digits(self, places, variants):
         """The same ten digits (and a blank) at many places, each with its own number in ScrNum"""
@@ -422,7 +537,12 @@ def menu_line(art, s, n, y, words, x=80, gun=48, light=None, value='0', w=WIDE):
             for k, (text, font) in enumerate(words):
                 c.text(text, x, 16 * k + (1 if font == BIG else 0), 'text', font)
             if chosen and gun is not None:
-                c.pic(P['gun'], gun, 0, clear=BORDER)
+                if W.SPEAR:                                  # a golden arrow
+                    arrow, = fewer(art, [line(art, 24, 16, lambda k: k.pic(P['gun'], 0, 0, clear=PANEL))], 12)
+                    for yy, r in enumerate(arrow.px):
+                        c.px[yy][gun:gun + 24] = r
+                else:
+                    c.pic(P['gun'], gun, 0, clear=BORDER)
             if light:
                 for yy, r in enumerate(lights[on].px):
                     c.px[4 + yy][light:light + 24] = r
@@ -430,11 +550,16 @@ def menu_line(art, s, n, y, words, x=80, gun=48, light=None, value='0', w=WIDE):
     s.element(n + 1, 0, y, out, value)
 
 
+def big_letter(ch):
+    return BIG_LETTERS + ({':': 0, '%': 11, '!': 38, "'": 39}.get(ch) if not ch.isalnum() else 1 + int(ch) if ch.isdigit() else 12 + ord(ch) - 65) \
+        if ch != ' ' else None
+
+
 def lettering(art, c, s, x, y, w=16):
     """The big letters of the tally screen, a little narrower if w < 16"""
     from PIL import Image
     for ch in s:
-        n = {':': 44, '%': 55, '!': 82, "'": 83}.get(ch) or (45 + int(ch) if ch.isdigit() else 56 + ord(ch) - 65)
+        n = big_letter(ch)
         if ch != ' ':
             p = art.pic(n)
             im = Image.new('RGB', (len(p[0]), len(p)))
@@ -450,9 +575,9 @@ def lettering(art, c, s, x, y, w=16):
 
 
 def screens(art):
-    out = {'Credits': Screen(credits(art).rgb()), 'Title': Screen(title(art))}
+    out = {'Credits': Screen((spear_credits if W.SPEAR else credits)(art).rgb()), 'Title': Screen(title(art))}
     c = Canvas(art, 0x82)
-    c.pic(88, WIDE - 88 - 16, HIGH - 64 - 24)
+    c.pic(RATED, WIDE - 88 - 16, HIGH - 64 - 24)
     out['Rated'] = Screen(c.rgb())
 
     c = backdrop(art, 'options')
@@ -462,14 +587,15 @@ def screens(art):
         sharp = words == 'Sharp View'
         menu_line(art, s, i, 64 + 16 * i, [(words, BIG)], light=184 if sharp else None, value='_SharpOn' if sharp else '0')
 
-    c = backdrop(art)
-    c.text('Which episode to play?', 128, 16, READ, BIG, True)
-    c.window(6, 40, 244, 136)
-    for i in range(3):
-        c.pic(P['episode'] + i, 14, 52 + 40 * i)
-    s = out['Episode'] = Screen(c.rgb(), 3, Layer(art))
-    for i, name in enumerate(NAMES):
-        menu_line(art, s, i, 48 + 40 * i, [(f'Episode {i + 1}', BIG), (name, SMALL)], 70, None)
+    if not W.SPEAR:
+        c = backdrop(art)
+        c.text('Which episode to play?', 128, 16, READ, BIG, True)
+        c.window(6, 40, 244, 136)
+        for i in range(3):
+            c.pic(P['episode'] + W.FIRST + i, 14, 52 + 40 * i)
+        s = out['Episode'] = Screen(c.rgb(), 3, Layer(art))
+        for i, name in enumerate(NAMES):
+            menu_line(art, s, i, 48 + 40 * i, [(f'Episode {W.FIRST + i + 1}', BIG), (name, SMALL)], 70, None)
 
     c = backdrop(art)
     c.text('How tough are you?', 128, 32, READ, BIG, True)
@@ -482,11 +608,11 @@ def screens(art):
 
     c = backdrop(art, footer=False)
     x = c.text('A', 44, 206, TEXT, SMALL)
-    x = c.text(' CHANGE   ', x, 206, EDGE, SMALL)
+    x = c.text(' CHANGE   ', x, 206, FOOT, SMALL)
     x = c.text('B', x, 206, TEXT, SMALL)
-    x = c.text(' BACK   ', x, 206, EDGE, SMALL)
+    x = c.text(' BACK   ', x, 206, FOOT, SMALL)
     x = c.text('< >', x, 206, TEXT, SMALL)
-    c.text(' SONG', x, 206, EDGE, SMALL)
+    c.text(' SONG', x, 206, FOOT, SMALL)
     sound_plaque(art, c)
     c.window(6, 58, 244, 116)
     s = out['Sound'] = Screen(c.rgb(), 3, Layer(art))
@@ -500,7 +626,7 @@ def screens(art):
 
     c = backdrop(art, 'control', False)
     x = c.text('B', 104, 206, TEXT, SMALL)
-    c.text(' BACK', x, 206, EDGE, SMALL)
+    c.text(' BACK', x, 206, FOOT, SMALL)
     c.window(6, 58, 244, 140)
     for i, (button, what) in enumerate(CONTROLS):
         c.text(button, 18, 64 + 16 * i, HIGHLIGHT, BIG), c.text(what, 90, 66 + 16 * i, TEXT, SMALL)
@@ -517,7 +643,7 @@ def screens(art):
         lettering(art, c, words, 174 - 11 * len(words), 152 + 24 * i, 11), lettering(art, c, '%', 232, 152 + 24 * i)
     out['Tally'] = s = Screen(c.px, 0, Layer(art))
     # the numbers: ScrNum+0 floor (2 digits), +4 bonus (6), +16 minutes, +20 seconds, +24 par, +32 three ratios (3 each)
-    digits = [(line(art, 16, 16, lambda c, i=i: c.pic(45 + i, 0, 0)), lambda x, y: 2) for i in range(10)]
+    digits = [(line(art, 16, 16, lambda c, i=i: c.pic(BIG_LETTERS + 1 + i, 0, 0)), lambda x, y: 2) for i in range(10)]
     digits.append((Canvas(art, None, 16, 16), lambda x, y: 2))
     at = [(200, 16), (216, 16)] + [(152 + 16 * i, 72) for i in range(6)] + \
          [(x, y) for y in (104, 128) for x in (136, 152, 184, 200)] + \
@@ -535,10 +661,14 @@ def screens(art):
         bars.append((c, lambda x, y: 2))
     s.element(0, 16, 136, bars)
 
+    if W.SPEAR:
+        out['Big'] = wolf_spear.big_floors(sys.modules[__name__], art)
+        out.update(wolf_spear.endings(sys.modules[__name__], art))
+        return out
     for n, page in enumerate(flow(art, art.chunk(138).decode('latin-1'), READ_THIS)):
         out[f'Read{n + 1}'] = Screen(page.rgb())
     for ep in range(3):
-        for n, page in enumerate(flow(art, art.chunk(143 + ep).decode('latin-1'), without=('Nocturnal',))):
+        for n, page in enumerate(flow(art, art.chunk(143 + W.FIRST + ep).decode('latin-1'), without=() if W.NOCTURNAL else ('Nocturnal',))):
             out[f'End{ep + 1}{n + 1}'] = Screen(page.rgb())
     return out
 
@@ -577,14 +707,54 @@ def bgr(c):
     return (c[0] >> 3) | (c[1] >> 3) << 5 | (c[2] >> 3) << 10
 
 
+def near_order(colours, ix):
+    """The order of a palette in which like colours share their upper bits: the picture packs a third smaller"""
+    import numpy as np
+    if len(ix) < 2:
+        return list(ix)
+    p = np.array([colours[i] for i in ix], float)
+    axis = np.linalg.svd(p - p.mean(0), full_matrices=False)[2][0]
+    if axis @ (.3, .59, .11) < 0:
+        axis = -axis
+    s = [ix[k] for k in np.argsort(p @ axis, kind='stable')]
+    k = 1
+    while k * 2 < len(s):
+        k *= 2
+    return near_order(colours, s[:k]) + near_order(colours, s[k:])
+
+
+def as_tiles(s):
+    """A picture in 15 colours for each tile (wolf_tiles.py), together with s.mates: the same picture with other words
+    -> {file part: data} and the list of transfers"""
+    import wolf_tiles
+    pals, own, px = wolf_tiles.fit([r for g in s.mates or [s] for r in g.picture])
+    tiles, words, n = {}, [], WIDE // 8 * (HIGH // 8)
+    for k in range(n * s.which, n * (s.which + 1)):
+        words.append(tiles.setdefault(bytes(v + 1 for v in px[k]), len(tiles)) | own[k] << 10)
+    words += [words[-1]] * (1024 - len(words))
+    chars = b''.join(planar(c, 4) for c in tiles)
+    files = {f'T{i // PART}': chars[i:i + PART] for i in range(0, len(chars), PART)}
+    to = [(f'T{i}', i * PART // 2) for i in range(len(files))]
+    files['M'] = struct.pack('<1024H', *words)
+    files['P'] = struct.pack('<256H', *[v for p in pals for v in (0, *map(bgr, p))], *[0] * 128)
+    return files, to + [('M', BG1_MAP), ('P', None)]
+
+
 def pack(art, name, s):
     """-> {file part: data} and the list of transfers [(file, VRAM word address or None for the colours)]"""
+    if s.tiles:
+        return as_tiles(s)
     from PIL import Image
     im = Image.new('RGB', (WIDE, HIGH))
     im.putdata([c for r in s.picture for c in r])
     first = TEXT_COLOURS if s.layer else 1
-    q = im.quantize(256 - first, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    colours = im.getcolors(256 - first)
+    if s.shades:                                    # a big picture on a full cartridge: like colours, like bits
+        first = s.shades
+        q = im.quantize(s.shades, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE)
+        colours = None
+    else:
+        q = im.quantize(256 - first, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        colours = im.getcolors(256 - first)
     if colours:                                     # few enough: exactly the DOS game's
         order = [c for _, c in sorted(colours, key=lambda k: (-k[0], k[1]))]
         index = {c: i for i, c in enumerate(order)}
@@ -593,6 +763,9 @@ def pack(art, name, s):
         flat = (q.getpalette() + [0] * 768)[:768]
         order = [tuple(flat[i * 3:i * 3 + 3]) for i in range(256 - first)]
         d = q.tobytes()
+        if W.SPEAR:                                 # (a full cartridge)
+            near = near_order(order, sorted(set(d)))
+            order, d = [order[i] for i in near], d.translate(bytes(near.index(i) if i in near else 0 for i in range(256)))
         px = [d[y * WIDE:(y + 1) * WIDE] for y in range(HIGH)]
     pal = [0] * 256
     for i, c in enumerate(order):
@@ -633,25 +806,33 @@ def write(art, made):
     out.append(';\n;\tTHE SCREENS: made by wolf_screens.py\n;\n')
     for i, name in enumerate(made):
         out.append(f'sid{name}\t\tequ\t{i}\n')
-    ends = [sum(k.startswith(f'End{ep + 1}') for k in made) for ep in range(3)]
+    episodes = 1 if W.SPEAR else 3
+    twins = {}
+    ends = [sum(k.startswith(f'End{ep + 1}') for k in made) for ep in range(episodes)]
     out.append(f'sidReads\t\tequ\t{sum(k.startswith("Read") for k in made)}\n')
-    out.append('ScrTable\n' + ''.join(f'\tdc.w\t<(X{n}),<(E{n}),{s.lines},{3 if s.layer else 1}\n' for n, s in made.items()))
-    out.append('ScrEnds\n' + ''.join(f'\tdc.w\tsidEnd{ep + 1}1,{ends[ep]}\n' for ep in range(3)))
+    out.append('ScrTable\n' + ''.join(f'\tdc.w\t<(X{n}),<(E{n}),{s.lines},{3 if s.layer else 0x101 if s.tiles else 1}\n' for n, s in made.items()))
+    out.append('ScrEnds\n' + ''.join(f'\tdc.w\tsidEnd{ep + 1}1,{ends[ep]}\n' for ep in range(episodes)))
+    with concurrent.futures.ProcessPoolExecutor(6) if W.SPEAR else contextlib.nullcontext() as ex:
+        ready = {n: ex.submit(as_tiles, s) for n, s in made.items() if s.tiles}
+        ready = {n: r.result() for n, r in ready.items()}
     for name, s in made.items():
-        files, to = pack(art, name, s)
+        files, to = ready.get(name) or pack(art, name, s)
         out.append(f'X{name}\n')
         for part, at in to:
+            twin = twins.setdefault(files[part], (name, part)) if W.SPEAR else (name, part)
             path = os.path.join(SCR, f'{name}.{part}')
             old = open(path, 'rb').read() if os.path.exists(path) else None
-            if old != files[part] or not os.path.exists(path + '.C'):
+            if old != files[part] or not os.path.exists(path + '.C') and twin == (name, part):
                 open(path, 'wb').write(files[part])
-                jobs.append(f'{name}.{part}')
+                if twin == (name, part):
+                    jobs.append(f'{name}.{part}')
             if at is None:
-                out.append(f'\tdc.w\txftRAM\n\tdc.4\tD{name}{part}\n\tdc.4\tRGBData\n\tdc.w\t512\n\tdcb.w\t2,0\n')
+                out.append(f'\tdc.w\txftRAM\n\tdc.4\tD{twin[0]}{twin[1]}\n\tdc.4\tRGBData\n\tdc.w\t512\n\tdcb.w\t2,0\n')
             else:
-                out.append(f'\tdc.w\txftVRAM16\n\tdc.4\tD{name}{part}\n\tdc.4\t${at:04x}\n\tdcb.w\t3,0\n')
-            data.append(f'\tSECTION\tSCR_{name}_{part},RELOC,BASE=$80000000,RORG=$400000\nD{name}{part}\n'
-                        f'\timage\tRLDATA:SCR/{name}.{part}.C\n')
+                out.append(f'\tdc.w\txftVRAM16\n\tdc.4\tD{twin[0]}{twin[1]}\n\tdc.4\t${at:04x}\n\tdcb.w\t3,0\n')
+            if twin == (name, part):
+                data.append(f'\tSECTION\tSCR_{name}_{part},RELOC,BASE=$80000000,RORG=$400000\nD{name}{part}\n'
+                            f'\timage\tRLDATA:SCR/{name}.{part}.C\n')
         out.append('\tdc.w\txftEnd\n')
         out.append(f'E{name}\n')
         for kind, x, y, w, h, at, stride, value in s.elements:
@@ -666,14 +847,21 @@ def write(art, made):
     p = W.pars() or ['00:00'] * 60
     import wolf_music as M
     pars_, starts, songs = [], [], M.ORDER
-    for n in W.MAPS:
-        ep, floor = (n - 1) // 10, (n - 1) % 10
-        pars_.append(p[ep * 8 + floor] if floor < 8 else '00:00')
-    out.append('ScrPars\t\t\t\t\t\t; minutes, seconds\n' + ''.join(f'\tdc.b\t{int(a[:2])},{int(a[3:])}\n' for a in pars_))
-    out.append('ScrFloors\t\t\t\t\t; floor number, 1 + the episode that ends with it\n' + ''.join(
-        f'\tdc.b\t{(n - 1) % 10 + 1},{(n - 1) // 10 + 1 if (n - 1) % 10 == 8 else 0}\n' for n in W.MAPS))
-    for ep in range(3):
-        starts.append(next((i for i, n in enumerate(W.MAPS) if (n - 1) // 10 == ep), 0))
+    pars = lambda: 'ScrPars\t\t\t\t\t\t; minutes, seconds\n' + ''.join(f'\tdc.b\t{int(a[:2])},{int(a[3:])}\n' for a in pars_)
+    if W.SPEAR:
+        pars_, starts = [p[n - 1] for n in W.MAPS], [0]
+        out.append(wolf_spear.tables(W))
+    else:
+        for n in W.MAPS:
+            ep, floor = (n - 1) // 10, (n - 1) % 10
+            pars_.append(p[ep * 8 + floor] if floor < 8 else '00:00')
+        out.append(pars())
+        out.append('ScrFloors\t\t\t\t\t; floor number, 1 + the episode that ends with it\n' + ''.join(
+            f'\tdc.b\t{(n - 1) % 10 + 1},{(n - 1) // 10 + 1 - W.FIRST if (n - 1) % 10 == 8 else 0}\n' for n in W.MAPS))
+        for ep in range(3):
+            starts.append(next((i for i, n in enumerate(W.MAPS) if (n - 1) // 10 == W.FIRST + ep), 0))
+    if W.SPEAR:
+        out.append(pars())
     out.append('ScrStarts\t\t\t\t\t; first level of each episode\n\tdc.w\t' + ','.join(map(str, starts)) + '\n')
     out.append('ScrSongs\t\t\t\t\t; the music test\n' + ''.join(f'\tdc.w\t({M.MODULE[n]}<<8)|{M.song_number(n)}\n' for n in songs))
     out.append(f'sidSongs\t\tequ\t{len(songs)}\n')
@@ -681,7 +869,8 @@ def write(art, made):
         out.append(f'song{n}\t\tequ\t({M.MODULE[k]}<<8)|{M.song_number(k)}\n')
     for f, text in (('wolfscr.i', out), ('wolfscrd.i', data)):
         open(os.path.join(U.FX, 'HD/source', f), 'wb').write(''.join(text).encode('latin-1'))
-    size += sum(os.path.getsize(os.path.join(SCR, f)) for f in os.listdir(SCR) if f.upper().endswith('.C'))
+    used = {f'{n.upper()}.C' for n in re.findall(r'RLDATA:SCR/(\S+)\.C', ''.join(data))}
+    size += sum(os.path.getsize(os.path.join(SCR, f)) for f in os.listdir(SCR) if f.upper() in used)
     print(f'{len(made)} screens, {size / 1024:.0f} KB; {len(jobs)} parts packed')
 
 
@@ -700,7 +889,8 @@ def engine():
     from wolf_play import now
     for f in ('title.a', 'legal.a', 'Logo2.a', 'score.a'):
         src(f)
-    save('title.a', open(os.path.join(HERE, 'wolfscr.a'), encoding='latin-1').read())
+    t = open(os.path.join(HERE, 'wolfscr.a'), encoding='latin-1').read()
+    save('title.a', wolf_spear.menus(t, once) if W.SPEAR else t)
     for f in ('legal.a', 'Logo2.a', 'score.a'):
         save(f, '; see title.a\n\n\tinclude\trage.i\n')
     t = now('rlram1.a')
@@ -717,6 +907,8 @@ def engine():
     t = once(t, "RAGE8100\n\tendif\n", "RAGE8100\n\tendif\n\tjsl\tWolfEnding\t\t\t; Was that the Episode's last Floor?\n"
                 "\tbcc\tRAGE8200\n\tjmp\tRAGE3000\t\t\t; Yes, Main Menu\nRAGE8200\n")
     save('rage.a', t)
+    if W.SPEAR:
+        wolf_spear.spear(W, now, once, save)
 
 
 def main():

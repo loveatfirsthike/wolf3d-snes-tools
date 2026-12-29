@@ -59,6 +59,23 @@ SOUNDS = {
     'MediKit': (L, 34, SMALL, 0, None), 'Slurp': (D, 22, VOICE, 0, None), 'Yeah': (D, 32, VOICE, 0, None), 'Key': (L, 12, SMALL, 0, None),
     'GetMachineGun': (L, 30, SMALL, 0, None), 'GetGatling': (L, 38, SMALL, 0, None),
 }
+if W.NOCTURNAL:
+    for _n in ('Schabbs', 'Throw', 'MeinGott', 'TotHund', 'Flame', 'FakeDies', 'Die', 'Scheist', 'Eva'):
+        del SOUNDS[_n]
+    SOUNDS.update({'Eine': (D, 37, VOICE, 0, None), 'Donner': (D, 36, VOICE, 0, None), 'Kein': (D, 43, VOICE, 0, None),
+                   'Mein': (D, 44, VOICE, 0, None), 'Erlauben': (D, 38, VOICE, 0, None), 'Rose': (D, 45, VOICE, 0, None),
+                   'Rocket': (L, 85, SHOT, 0, None), 'RocketHit': (L, 86, SHOT, 0, None)})
+if W.SPEAR:                                              # its digital sounds have other numbers
+    _to = {**{k: k for k in range(8)}, 10: 8, 11: 9, 12: 10, 13: 11, 14: 12, 15: 13, 16: 14, 17: 15, 20: 16, 21: 17, 22: 18, 27: 19,
+           28: 20, 29: 21, 30: 22, 34: 23, 35: 24, 39: 25, 40: 26, 41: 27, 42: 28}
+    for _n in ('Schabbs', 'Throw', 'MeinGott', 'TotHund', 'Flame', 'FakeDies', 'Die', 'Scheist', 'Eva', 'GutenTag', 'Mutti', 'Yeah'):
+        del SOUNDS[_n]
+    SOUNDS = {n: (k, _to[v] if k == D else v, *rest) for n, (k, v, *rest) in SOUNDS.items()}
+    SOUNDS.update({n: (D, v, VOICE, 0, None) for n, v in (('Trans', 29), ('TransDies', 30), ('Wilhelm', 31), ('WilhelmDies', 32),
+                                                         ('UberDies', 33), ('Knight', 34), ('KnightDies', 35), ('Angel', 36), ('AngelDies', 37))})
+    SOUNDS.update({n: (L, v, k, 0, None) for n, v, k in (('Rocket', 8, SHOT), ('RocketHit', 1, SHOT), ('Spark', 69, VOICE), ('Tired', 80, VOICE),
+                                                        ('Spectre', 3, VOICE), ('SpectreFades', 62, VOICE), ('Box', 64, SMALL))})
+    SOUNDS['GotSpear'] = (D, 39, VOICE, 0, None)
 EFFECT = {}
 for _n, _s in SOUNDS.items():
     if _s[4] is not None:
@@ -83,11 +100,23 @@ CAST = {
     'PainElemental': ('Yeah',),                          # BJ himself, see wolf_cam.py
     'CyberDemon': ('Die', 'BossShot', 'BossShot', None, 'Scheist'), 'SpiderDemon': ('Die', 'BossShot', 'BossShot', None, 'Eva'),
 }
+if W.NOCTURNAL:                                          # Giftmacher, Gretel, Fettgesicht; no false Hitler
+    CAST.update({'Revenant': ('Eine', 'Rocket', 'Rocket', None, 'Donner'), 'SpiderDemon': ('Kein', 'BossShot', 'BossShot', None, 'Mein'),
+                 'CyberDemon': ('Erlauben', 'BossShot', 'BossShot', None, 'Rose'), 'RevMissile': ('Rocket', None, None, None, 'RocketHit'),
+                 'CacoDemon': (None,) * 5, 'FireBall2': (None,)})
+if W.SPEAR:
+    CAST.update({'HellKnight': ('Trans', 'BossShot', 'BossShot', None, 'TransDies'), 'Revenant': ('Wilhelm', 'BossShot', 'BossShot', None, 'WilhelmDies'),
+                 'SpiderDemon': (None, 'BossShot', 'BossShot', None, 'UberDies'), 'CyberDemon': ('Knight', 'BossShot', 'BossShot', None, 'KnightDies'),
+                 'CacoDemon': ('Angel', 'Tired', None, None, 'AngelDies'), 'LostSoul': ('Spectre', None, None, None, 'SpectreFades'),
+                 'RevMissile': ('Rocket', None, None, None, 'RocketHit'), 'FireBall2': ('Spark', None, None, None, None)})
+    del CAST['PainElemental']
 ITEMS = {'Soldier': 'Ammo', 'ChainGunner (Doom II)': 'Ammo', 'Clip': 'Ammo', 'Sergeant': 'GetMachineGun', 'ShotGun': 'GetMachineGun',
          'RocketLauncher': 'GetMachineGun', 'ChainGun': 'GetGatling', 'ArmorBonus': 'Cross', 'ArmorGreen': 'Chalice',
          'ArmorBlue': 'Chest', 'BackPack': 'Crown', 'SoulSphere': 'OneUp', 'StimPack': 'Food', 'Medikit': 'MediKit',
          'HealthBonus': 'Food', **{k: 'Key' for k in ('RedKeyCard', 'BlueKeyCard', 'YellowKeyCard', 'RedSkullKey', 'YellowSkullKey',
                                                      'BlueSkullKey')}}
+if W.SPEAR:
+    ITEMS.update({'AmmoBox': 'Box', 'Berserk': 'GotSpear'})
 
 
 def sample(kind, n):

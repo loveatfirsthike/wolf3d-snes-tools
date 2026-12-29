@@ -21,7 +21,7 @@ TOP = os.path.join(OUT, NAME)
 NO_LIB = {'test', 'idlelib', 'tkinter', 'turtledemo', 'ensurepip', 'site-packages', '__pycache__', 'venv', 'pydoc_data'}
 NO_DLL = ('_tkinter', 'tcl', 'tk', 'libtommath', 'python.cat', 'zlib1')
 PACKAGES = ('numpy', 'scipy', 'PIL')
-GAME = ('.wad', '.wl6', '.sod', '.sfc', '.smc', '.pk3', '.lbm', '.png', '.jpg', '.rom', '.adf')         # never in tools/
+GAME = ('.wad', '.wl6', '.sod', '.sd1', '.sd2', '.sd3', '.sfc', '.smc', '.pk3', '.lbm', '.png', '.jpg', '.rom', '.adf')         # never in tools/
 
 
 def icon(path):
@@ -63,7 +63,7 @@ def main():
         f.write('1 24 "builder.manifest"\n1 ICON "builder.ico"\n')
     cc('windres', 'builder.rc', '-O', 'coff', '-o', 'builder.res')
     cc('gcc', '-O2', '-Wall', '-s', '-municode', '-mwindows', '-static', '-o', os.path.join(TOP, NAME + '.exe'),
-       os.path.join(HERE, 'builder.c'), 'builder.res', '-lcomctl32', '-lcomdlg32', '-lshell32', '-lgdi32')
+       os.path.join(HERE, 'builder.c'), 'builder.res', '-lcomctl32', '-lcomdlg32', '-lshell32', '-lgdi32', '-ldwmapi')
 
     for t in ('doom2', 'heretic', 'amirun', 'wolf', 'builder'):
         copy(os.path.join(ROOT, 'tools', t), os.path.join(files, 'tools', t), lambda d, n: n.endswith('.exe'))

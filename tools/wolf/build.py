@@ -4,6 +4,8 @@ folder that holds tools/:
 
   py tools/wolf/build.py                 -> build/WolfensteinFX.sfc
   py tools/wolf/build.py -o my.sfc
+  py tools/wolf/build.py --game nocturnal     -> the Nocturnal Missions, episodes 4 to 6
+  py tools/wolf/build.py --game spear         -> Spear of Destiny (all 21 floors)
   py tools/wolf/build.py --classic       -> the DOS game's own walls and doors, even if DOOM2.WAD is there
 """
 import argparse
@@ -25,11 +27,12 @@ class StepError(Exception):
     pass
 
 
-def build(ep, rom=None, say=print, fresh=False, edits='art_edits', classic=False):
+def build(ep, rom=None, say=print, fresh=False, edits='art_edits', classic=False, game='original'):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('PYTHON')}
     env.update(D2_EPISODE=str(ep), PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0')   # same ROM every time
     if classic:
         env['WOLF_CLASSIC'] = '1'
+    env['WOLF_GAME'] = os.environ['WOLF_GAME'] = game
     os.makedirs('build/doom2', exist_ok=True)
     log = open(f'build/doom2/build_e{ep}.log', 'w', encoding='utf-8')
 
@@ -116,9 +119,11 @@ def build(ep, rom=None, say=print, fresh=False, edits='art_edits', classic=False
     py('wolf/wolf_doors.py', 'levels', *slots)
     skip = set(slots) | {'E2M2', 'E2M5', 'E2M7', 'E3M5'}        # disabled slots hold stale files
     retail = sorted(d for d in os.listdir(f'{fx}/HD2/REALITY2/LEVELS')
-                    if d not in skip and os.path.isdir(f'{fx}/HD2/REALITY2/LEVELS/{d}'))
+                    if d not in skip and os.path.isfile(f'{fx}/HD2/REALITY2/LEVELS/{d}/OBJECTS'))      # (our own slots are empty when unused)
     py('doom2/doom2_objfix.py', *f, '--shift-only', *retail)
     py('doom2/doom2_tight.py', *f)
+    if game != 'original':                                      # (their floors are bigger)
+        py('wolf/wolf_tight.py', *slots)
     say('Putting the cartridge together')
     m.cut()
     m.sounds()
@@ -131,18 +136,19 @@ def build(ep, rom=None, say=print, fresh=False, edits='art_edits', classic=False
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('episode', type=int, nargs='?', default=1, choices=(1,), help='always 1: all 30 floors')
+    ap.add_argument('episode', type=int, nargs='?', default=1, choices=(1,), help='always 1')
     ap.add_argument('-o', '--rom')
     ap.add_argument('--fresh', action='store_true', help='start from an untouched copy of the DOOM-FX fork')
     ap.add_argument('--edits', default='art_edits', help='folder with the pictures saved by the art editor')
     ap.add_argument('--classic', action='store_true', help="the DOS game's walls and doors, without Doom II's")
+    ap.add_argument('--game', default='original', choices=('original', 'nocturnal', 'spear'), help='which cartridge: episodes 1-3, 4-6 or Spear of Destiny')
     a = ap.parse_args()
     t = time.time()
 
     def say(s):
         print(f'[{time.time() - t:5.0f} s] {s}', flush=True)
     try:
-        say('Done: ' + build(a.episode, a.rom, say, a.fresh, a.edits, a.classic))
+        say('Done: ' + build(a.episode, a.rom, say, a.fresh, a.edits, a.classic, a.game))
     except (StepError, amiga.ToolError) as e:
         sys.exit(f'== {e}')
 

@@ -14,17 +14,14 @@ import wolf_data as W  # noqa: E402
 DIGI_HZ = 7042
 CHIP_HZ = 49716
 TICK_HZ = 140                                   # AdLib effects: one frequency each 1/140 s
-ADLIB, SONGS, N_SOUNDS = 87, 261, 87            # AUDIOT: 87 PC speaker, 87 AdLib, 87 empty, 27 songs
+N_SOUNDS = 81 if W.SPEAR else 87                # AUDIOT: so many for the PC speaker, for the AdLib and empty, then the songs
+ADLIB, SONGS = N_SOUNDS, 3 * N_SOUNDS
 SONG_HZ = 700
-
-
-def _file(name):
-    return open(os.path.join(W.DOS, name), 'rb').read()
 
 
 def digi(n):
     """Digital sound n -> samples, -128 to 127, DIGI_HZ"""
-    v = _file('VSWAP.WL6')
+    v = W.game_file('VSWAP')
     pages, _, first = struct.unpack_from('<3H', v)
     off = struct.unpack_from(f'<{pages}I', v, 6)
     size = struct.unpack_from(f'<{pages}H', v, 6 + 4 * pages)
@@ -38,7 +35,7 @@ def digi(n):
 
 
 def chunk(n):
-    h, a = _file('AUDIOHED.WL6'), _file('AUDIOT.WL6')
+    h, a = W.game_file('AUDIOHED'), W.game_file('AUDIOT')
     o = struct.unpack(f'<{len(h) // 4}I', h)
     return a[o[n]:o[n + 1]]
 

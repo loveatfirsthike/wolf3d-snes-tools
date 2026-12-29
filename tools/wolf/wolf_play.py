@@ -10,12 +10,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE]
 import wolf_data as W  # noqa: E402
 import wolf_hud as U  # noqa: E402
+import wolf_spear  # noqa: E402
 from wolf_engine import FX, SOURCE, once, save, src  # noqa: E402
 
 CUT = os.path.join(FX, 'HD3', 'REALITY', 'CUT')
 FACE = 8                                # number of BJ's first face picture (see wolf_hud.py)
 POINTS = {'Soldier': 1, 'ChainGunner': 4, 'Sergeant': 5, 'Demon': 2, 'Trooper': 7, 'LostSoul': 2, 'CacoDemon': 20,
           'HellKnight': 50, 'Revenant': 50, 'CyberDemon': 50}            # hundreds: guard, officer, SS, dog, mutant ...
+if W.NOCTURNAL:
+    POINTS['SpiderDemon'] = 50                                          # Gretel
+if W.SPEAR:
+    POINTS['SpiderDemon'] = POINTS['CacoDemon'] = 50                    # the Ubermutant, the Angel of Death
 TREASURE = {'ArmorBonus': 1, 'ArmorGreen': 5, 'ArmorBlue': 10, 'BackPack': 50}      # cross, chalice, chest, crown
 LIVES, MAX_LIVES, BULLETS, MAX_BULLETS, NEXT_LIFE = 3, 9, 8, 99, 400
 TICS = 5                                # one DOS weapon step: 6 tics at 70 Hz = 5 frames at 60 Hz
@@ -37,7 +42,7 @@ def between(t, start, end, new):
 
 def variables():
     """Bullets, score and lives move into the block the SNES side gets a copy of every frame."""
-    t = src('rlram7.a')
+    t = now('rlram7.a')
     t = once(t, 'WeaponBullets\t\tds.w\t1\t\t; #Bullets (Pistol/ChainGun)\nWeaponShells\t\tds.w\t1\t\t; #Shells (ShotGun)\n'
                 'WeaponRockets\t\tds.w\t1\t\t; #Rockets (Rocket)\n', '')
     t = once(t, "PlayerArms\t\tds.b\t1\t\t; Player's Weapons\n",
@@ -151,7 +156,7 @@ _RLSN900
 ;	>>>   FLOOR NUMBER OF EACH LEVEL SLOT   <<<
 ;
 _RLFloorNums
-''' + ''.join(f'\tdc.b\t{(W.MAPS[k] - 1) % 10 + 1 if k < len(W.MAPS) else 1}\n' for k in range(31)))
+''' + ''.join(f'\tdc.b\t{({21: 18}.get(W.MAPS[k], W.MAPS[k]) if W.SPEAR else (W.MAPS[k] - 1) % 10 + 1) if k < len(W.MAPS) else 1}\n' for k in range(31)))
 
     # the face: 7 looks by health, as in the original, 3 pictures each
     t = between(t, ';	with	r0				; >>16\n', '\n_RCFA200\n', '''	move	r1,#100				; Look = (100-Health)/16
@@ -508,6 +513,12 @@ HEALTH = {'Demon': 1, 'Soldier': 25, 'ChainGunner': 50, 'Sergeant': 100, 'Troope
           'CacoDemon': (200, 300, 400, 500), 'CyberDemon': (850, 950, 1050, 1200),                       # false Hitler, Hitler in armour
           'HellKnight': (1700, 1900, 2100, 2400), 'Revenant': (850, 950, 1550, 2400),                      # Hans (twice the DOS game's), Dr. Schabbs
           'SpiderDemon': (500, 700, 800, 900)}                                                           # Hitler without it
+if W.NOCTURNAL:                                                                    # Gretel and General Fettgesicht: like Hans
+    HEALTH['SpiderDemon'] = HEALTH['CyberDemon'] = HEALTH['HellKnight']
+if W.SPEAR:                                                                        # like Hans, each a little stronger; the DOS game's
+    HEALTH.update({'HellKnight': (1700, 1900, 2100, 2400), 'Revenant': (1800, 2000, 2200, 2500),    # have 850-1450 on the first skill
+                   'SpiderDemon': (1900, 2100, 2300, 2600), 'CyberDemon': (2000, 2200, 2400, 2700),
+                   'CacoDemon': (2200, 2400, 2600, 3000), 'LostSoul': (5, 10, 15, 25)})             # Spectres
 
 
 def health():
@@ -519,9 +530,14 @@ def health():
         assert k == 1, name
         if name == 'SpiderDemon':
             table[-1] += '_HitlerHealth\n'
+        if name == 'LostSoul':
+            table[-1] += '_SpectreHealth\n'
         table += [f'\tdc.w\t{",".join(map(str, many))}\t\t; {name}\n'] if many else []
     # far damage and pain: the mutant shoots like a guard, the bosses' guns; ghosts can't be hurt
-    for name, row, value in (('Trooper', 7, '((3<<8)|3)'), ('CyberDemon', 7, '((4<<8)|7)'), ('HellKnight', 7, '((4<<8)|7)'), ('RevMissile', 7, '((8<<8)|7)'), ('LostSoul', 0, '32000'), ('LostSoul', 4, '0')):
+    more = (('RevMissile', 7, '((10<<8)|7)'), ('SpiderDemon', 4, '163')) if W.NOCTURNAL else ()     # a rocket; Gretel flinches like Hans
+    if W.SPEAR:
+        more = ('RevMissile', 7, '((10<<8)|7)'), ('FireBall2', 7, '((10<<8)|7)'), ('SpiderDemon', 4, '163'), ('Revenant', 7, '((4<<8)|7)')
+    for name, row, value in (('Trooper', 7, '((3<<8)|3)'), ('CyberDemon', 7, '((4<<8)|7)'), ('HellKnight', 7, '((4<<8)|7)'), ('RevMissile', 7, '((8<<8)|7)'), *(() if W.SPEAR else (('LostSoul', 0, '32000'),)), ('LostSoul', 4, '0'), *more):
         i = t.index(f'\nmod{name}\n') + len(name) + 5
         rows = t[i:].split('\n', 10)
         rows[row], k = re.subn(r'^(\tdc\.[bw]\t)\S+', rf'\g<1>{value}', rows[row])
@@ -593,21 +609,33 @@ def bosses():
         i = t.index(f'\nmoa{name}_ATTACK\n') + len(name) + 12
         j = t.index(f'\tdc.b\t$80\n\tdc.w\t<moa{name}_MOVE\n', i)
         t = t[:i] + ''.join((f'\tdc.b\t$81\n\tdc.w\t<_RLMAQEnemyAttack,<{call}\n' if call else '') +
-                            f'\tdc.b\t{n}\n\tdc.b\t(in{picture}+{k})\n' for n, k, call in steps) + t[j:]
+                            f'\tdc.b\t{n}\n\tdc.b\t(in{k if isinstance(k, str) else f"{picture}+{k}"})\n' for n, k, call in steps) + t[j:]
     shots('TROOPER', 'TrooperShoot', [(6, 0, None), (12, 1, '_RLEAShoot'), (6, 0, None), (12, 2, '_RLEAShoot')])
     shots('HELLKNIGHT', 'HellKnightShoot', [(16, 0, None)] + [(6, 1, '_RLEAShoot'), (5, 0, None)] * 4)
     shots('CYBERDEMON', 'CyberDemonShoot', [(16, 0, None)] + [(6, 1, '_RLEAShoot'), (5, 0, None)] * 3)
     shots('SPIDERDEMON', 'SpiderDemonShoot', [(16, 0, None)] + [(6, 1, '_RLEAShoot'), (5, 0, None)] * 3)
     shots('CACODEMON', 'CacoDemonBite', [(8, 0, None), (6, 1, None), (8, 2, '_RLEALaunchFireBall2'), (8, 1, None), (8, 2, '_RLEALaunchFireBall2')])
     shots('REVENANT', 'RevenantShoot', [(12, 0, None), (12, 1, '_RLEALaunchRevMissile')])
-    for name, picture, old, new in (('CYBERDEMON', 'CyberDemonDie+4', '_RLMACyberDemonDie', '_RLMAHitlerRise'),        # out of the armour
-                                    ('SPIDERDEMON', 'SpiderDemonDie+3', '_RLMACyberDemonDie', '_RLMASpiderDemonDie'),   # the end
+    rises, leaves = ('_RLMAHitlerRise', '_RLMASpiderDemonDie')                # out of the armour; the end
+    if W.NOCTURNAL:
+        rises, leaves = ('_RLMASpiderDemonDie', '_RLMAHansDie')               # Fettgesicht: the end; Gretel leaves the gold key
+        # a rocket, then the gatling gun; Giftmacher's and Gretel's steps
+        shots('CYBERDEMON', 'CyberDemonShoot', [(20, 0, None), (9, 1, '_RLEALaunchRevMissile')] + [(9, 'Extra+0', '_RLEAShoot'), (9, 'Extra+1', '_RLEAShoot')] * 2)
+        for boss, old, new in (('REVENANT', ('Walk+0', 'Walk+1', 'Walk+0', 'Walk+1'), ('RevenantWalk+0', 'Extra+2', 'RevenantWalk+1', 'Extra+2')),
+                               ('SPIDERDEMON', ('Walk+0', 'Walk+1', 'Walk+0', 'Walk+2'), [f'SpiderDemonWalk+{k}' for k in (0, 1, 2, 1)])):
+            i = t.index(f'\nmoa{boss}_MOVE\n')
+            j = t.index('\tdc.b\t$80', i)
+            assert tuple(re.findall(r'(Walk\+\d)', t[i:j])) == old, boss
+            steps = iter(new)
+            t = t[:i] + re.sub(r'\(in\w+\+\d\)', lambda m: f'(in{next(steps)})', t[i:j]) + t[j:]
+    for name, picture, old, new in (('CYBERDEMON', 'CyberDemonDie+4', '_RLMACyberDemonDie', rises),
+                                    ('SPIDERDEMON', 'SpiderDemonDie+3', '_RLMACyberDemonDie', leaves),
                                     ('REVENANT', 'RevenantDie+2', '_RLMAEnemyDie', '_RLMASpiderDemonDie')):
         i = t.index(f'\nmoa{name}_DIE\n')
         j = t.index('\tdc.b\t$81', i)
         k = t.index(f'(in{picture})', j)
         assert k - j < 120 and old in t[j:k], name
-        t = t[:j] + f'\tdc.b\t{20 if name == "CYBERDEMON" else 120}\n\tdc.b\t(in{picture})\n' + t[j:k].replace(old, new) + t[k:]
+        t = t[:j] + f'\tdc.b\t{120 if new == "_RLMASpiderDemonDie" else 8 if W.NOCTURNAL else 20}\n\tdc.b\t(in{picture})\n' + t[j:k].replace(old, new) + t[k:]
     save('objdata3.a', once(t, '\tdc.b\t(inHellKnightDie+1)\n\tdc.b\t$81\n\tdc.w\t<_RLMAEnemyDie\n',
                             '\tdc.b\t(inHellKnightDie+1)\n\tdc.b\t$81\n\tdc.w\t<_RLMAHansDie\n'))
 
@@ -768,11 +796,17 @@ _RLMAHansNear2
 	nop
 	move	r15,#<_RM7XY1000		; Check Next Trigger Line/Item
 """, 1))
+    if W.SPEAR:
+        wolf_spear.bosses(now, once, save)
 
 
 # The DOS game's chase speeds (Doom units a second), in steps of the engine's table (one step = 12 units a second)
 SPEEDS = {'Soldier': 105, 'Sergeant': 140, 'ChainGunner': 175, 'Trooper': 105, 'Demon': 205, 'CacoDemon': 105, 'LostSoul': 205,
           'HellKnight': 105, 'Revenant': 105, 'CyberDemon': 105, 'SpiderDemon': 175}
+
+
+if W.SPEAR:
+    SPEEDS.update({'Revenant': 140, 'CyberDemon': 140, 'SpiderDemon': 205, 'LostSoul': 55})
 
 
 def speeds():

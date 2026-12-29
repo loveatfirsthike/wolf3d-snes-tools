@@ -25,7 +25,7 @@ As listed on the game's own credits screen.
 
 ## The artwork
 
-The enemies, scenery, walls and doors are **id Software's**: from Wolfenstein 3D, and, in Enhanced Wolf 3D, from the shaded
+The enemies, scenery, walls and doors are **id Software's**: from Wolfenstein 3D and Spear of Destiny, and, in the Enhanced versions, from the shaded
 versions of its walls and doors that id made for the secret levels of Doom II. The tools read them from your own files.
 The letters "FX" on the title screen were drawn by jeremysart / loveatfirsthike.
 
@@ -41,5 +41,5 @@ Mesen (Sour), Python, NumPy, SciPy, Pillow, and the original Amiga tools of DOOM
 
 ---
 
-Wolfenstein 3D and Doom II are trademarks of their owners. This is an unofficial, non-commercial fan project. If a name
+Wolfenstein 3D, Spear of Destiny and Doom II are trademarks of their owners. This is an unofficial, non-commercial fan project. If a name
 is missing or wrong, please open an issue.

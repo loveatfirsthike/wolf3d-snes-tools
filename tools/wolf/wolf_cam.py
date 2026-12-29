@@ -8,15 +8,21 @@ BJ's victory: behind the last door of episode 1 the view swings around and glide
 floor ends. He waits there from the start (wolf_wad.py: thing 71), hidden, in the place of an unused Doom monster.
 Run after wolf_play.py and wolf_sfx.py."""
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import wolf_data as W                                                      # noqa: E402
 from wolf_engine import once, save                                         # noqa: E402
 from wolf_play import now                                                  # noqa: E402
 
 NEAR = 112                                                                 # how close the view comes
 BOSSES = (('SPIDERDEMON', 'SpiderDemon', 4), ('REVENANT', 'Revenant', 3))  # Hitler, Dr. Schabbs: pictures of the fall
+if W.SPEAR:                                                                # Spear of Destiny shows nothing twice
+    BOSSES = ()
+if W.NOCTURNAL:                                                            # General Fettgesicht, Otto Giftmacher
+    BOSSES = (('CYBERDEMON', 'CyberDemon', 5), ('REVENANT', 'Revenant', 3))
 
 BJ_AWAY, BJ_RUNS = 250, 125                                                # how far the view glides back; frames he runs
 
@@ -266,6 +272,8 @@ moaPAINELEMENTAL_JUMP
 def victory():
     t = now('rlram7.a')
     save('rlram7.a', once(t, '\n\n\nRAM7BEnd\n', '\nBJView\t\t\tds.w\t1\t\t; Wolfenstein: Y the View glides to\n\n\nRAM7BEnd\n'))
+    if W.SPEAR:
+        return
     t = now('rlmove7.a')
     save('rlmove7.a', once(t.rstrip('\n') + '\n', '\n_GExit\n', '\n_GExit\n\tiwt\tr15,#<_RLBJExit\n\tnop\n_GExit2\n') + BJ)
     t = now('objdata3.a')
@@ -338,10 +346,16 @@ _RLMADeathCam
             ''.join(f'\tdc.b\t16\n\tdc.b\t(in{picture}Die+{k})\n' for k in range(falls - 1)) + f'\tdc.b\t120\n{last}'
         assert a.count('\tdc.b\t120\n') == 1, name
         t = t[:i] + a.replace('\tdc.b\t120\n', '\tdc.b\t60\n') + b + t[j:]
+    if W.NOCTURNAL:                                                         # Giftmacher falls in four pictures
+        i = t.index('\nmoaREVENANT_DIE\n')
+        a, n = re.subn(r'\tdc\.b\t(\d+)\n\tdc\.b\t\(inRevenantDie\+1\)\n', r'\g<0>\tdc.b\t\1\n\tdc.b\t(inExtra+3)\n', t[i:])
+        assert n == 2, n
+        t = t[:i] + a
     save('objdata3.a', once(t, '\nmosREVENANT_DAMAGE\n', '\nmosDEATHCAM\n\tdc.w\t<_RLMSHalt\n\nmosREVENANT_DAMAGE\n'))
 
 
 if __name__ == '__main__':
     main()
     victory()
-    print('the death cam: Dr. Schabbs and Hitler; the victory of BJ')
+    if not W.SPEAR:
+        print('the death cam: Dr. Schabbs and Hitler; the victory of BJ')

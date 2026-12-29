@@ -29,6 +29,11 @@ PATHS = os.path.join(os.path.dirname(W.WAD), 'PATROLS.json')
 # Doom's, nobody uses them here
 FREE = ('FireBall1', 'FireBall7', 'Plasma', 'ManFire', 'SpiFire', 'VileFire') + tuple(f'{p}Walk' for _, p, _ in WHO) + tuple(
     m + k for m in ('BaronOfHell', 'Mancubus', 'Arachnotron', 'PainElemental', 'ArchVile') for k in ('Walk', 'Shoot', 'Hit', 'Die'))
+if W.NOCTURNAL:                                                            # ... and no false Hitler
+    FREE = ('FireBall2', 'CacoDemonFloat', 'CacoDemonBite', 'CacoDemonHit', 'CacoDemonDie') + FREE
+if W.SPEAR:                                                                # ... and none of the old bosses
+    FREE += tuple(m + k for m in ('HellKnight', 'Revenant', 'CyberDemon', 'SpiderDemon') for k in ('Walk', 'Shoot', 'Hit', 'Die')) + \
+        tuple(m + k for m in ('CacoDemon', 'LostSoul') for k in ('Float', 'Bite', 'Hit', 'Die')) + ('FireBall2',)
 VIEWS = (5, 3, 1, 7)                                                       # Doom's numbers: back, left, front, right
 NEAR = 96                                                                  # one and a half tiles: they feel him there
 HEARD = 90                                                                 # frames a shot stays in the air
@@ -94,9 +99,19 @@ def pictures():
     def add(name, data):
         open(os.path.join(FX, 'HD2/REALITY2/ART/IMAGES', name), 'wb').write(data)
         out.append((name, 'RLART:IMAGES/' + name))
-    for name, data in bj_pictures(rl):
-        add(name, data)
-    macs += [f'\tinMAC\t{n},{BJ_FRAMES}\n' for n in BJ]
+    if not W.SPEAR:
+        for name, data in bj_pictures(rl):
+            add(name, data)
+        macs += [f'\tinMAC\t{n},{BJ_FRAMES}\n' for n in BJ]
+    else:
+        for name, (four, pics) in W.SPEAR_ART.items():
+            for k in range(len(pics)):
+                add(f'WX{four}{chr(65 + k)}', picture(w.by, four, chr(65 + k), 1, remap, rl))
+            macs.append(f'\tinMAC\tin{name},{len(pics)}\n')
+    if W.NOCTURNAL:
+        for k, frame in enumerate('ABCD'):
+            add(f'WX{frame}', picture(w.by, 'XTRA', frame, 1, remap, rl))
+        macs.append('\tinMAC\tinExtra,4\n')
     for _, _, sprite in WHO:
         for frame in 'ABCD':
             for q, view in enumerate(VIEWS):
@@ -105,7 +120,7 @@ def pictures():
     assert len(out) <= 256, len(out)
     i, j = t.index('\tinMAC\t'), t.rindex('\tinMAC\t')
     j = t.index('\n', j) + 1
-    save('rlimages.i', t[:i] + ''.join(macs) + ''.join(f'in{n}\tequ\tinFireBall2\n' for n in FREE) + t[j:])
+    save('rlimages.i', t[:i] + ''.join(macs) + ''.join(f'in{n}\tequ\tin{"Missile" if W.BIG else "FireBall2"}\n' for n in FREE) + t[j:])
     open(path, 'w', newline='\n').write('; Wolfenstein: built by tools/wolf/wolf_engine.py and wolf_back.py\n' +
                                         ''.join(f'\n{n}\n{p}\n' for n, p in out))
     return len(out)
@@ -437,13 +452,18 @@ _RLDO2100
 '''))
 
 
+SHY = ('Revenant', 'CyberDemon', 'CacoDemon') if W.SPEAR else ('Revenant', 'CyberDemon') if W.NOCTURNAL else ('Revenant',)          # Dr. Schabbs; Giftmacher and Fettgesicht
+
+
 def moves():
-    t = now('objdata3.a')                                                   # Dr. Schabbs takes a few steps after each throw
-    i, j = t.index('mosREVENANT_MOVE\n'), t.index('mosREVENANT_DAMAGE\n')
-    s = once(t[i:j], '\tdc.w\t<_RLMSQEnemyMove\n', 'mosREVENANT_WALK\n\tdc.w\t<_RLMSQEnemyMove\n')
-    k = s.index('mosREVENANT_ATTACK\n', s.index('mosREVENANT_WALK'))
-    s = s[:k] + once(s[k:], '\tdc.w\t<_RLMSState,<mosREVENANT_MOVE\n', '\tdc.w\t<_RLMSD2Count\n\tdc.b\t50\n\tdc.w\t<_RLMSState,<mosREVENANT_WALK\n')
-    save('objdata3.a', t[:i] + s + t[j:])
+    t = now('objdata3.a')                                                   # they take a few steps after each throw
+    for n in map(str.upper, SHY):
+        i, j = t.index(f'mos{n}_MOVE\n'), t.index(f'mos{n}_DAMAGE\n')
+        s = once(t[i:j], '\tdc.w\t<_RLMSQEnemyMove\n', f'mos{n}_WALK\n\tdc.w\t<_RLMSQEnemyMove\n')
+        k = s.index(f'mos{n}_ATTACK\n', s.index(f'mos{n}_WALK'))
+        s = s[:k] + once(s[k:], f'\tdc.w\t<_RLMSState,<mos{n}_MOVE\n', f'\tdc.w\t<_RLMSD2Count\n\tdc.b\t50\n\tdc.w\t<_RLMSState,<mos{n}_WALK\n')
+        t = t[:i] + s + t[j:]
+    save('objdata3.a', t)
     t = now('rle.i')
     save('rle.i', once(t, 'MaxRLMoveEnemies	equ	24', 'MaxRLMoveEnemies	equ	40'))
     t = once(now('rlenemies4.a'), '\tbeq\t_RLEM10000\t\t\t; No More Enemies!\n\tinc\trEnemyMoves\n', '''	beq	_RLEM10000			; No More Enemies!
@@ -470,6 +490,13 @@ _RLEM2300
 	nop
 _RLEM2400
 """)
+    if W.NOCTURNAL:
+        t = once(t, '\tmove\tr1,#otRevenant\n\tsub\tr1\n\tbne\t_RLEM2400\n\tnop\n',
+                 '\tmove\tr1,#otRevenant\n\tsub\tr1\n\tbeq\t_RLEM2300S\n\tnop\n\tadd\tr1\n\tsub\t#otCyberDemon\n\tbne\t_RLEM2400\n\tnop\n_RLEM2300S\n')
+    if W.SPEAR:                                                             # Wilhelm, the Death Knight, the Angel
+        t = once(t, '\tmove\tr1,#otRevenant\n\tsub\tr1\n\tbne\t_RLEM2400\n\tnop\n',
+                 '\tmove\tr1,#otRevenant\n\tsub\tr1\n\tbeq\t_RLEM2300S\n\tnop\n\tadd\tr1\n\tsub\t#otCyberDemon\n\tbeq\t_RLEM2300S\n\tnop\n'
+                 '\tadd\t#otCyberDemon\n\tsub\t#otCacoDemon\n\tbne\t_RLEM2400\n\tnop\n_RLEM2300S\n')
     save('rlenemies4.a', t.rstrip('\n') + f"""
 ;
 ;	* * * * * * *       DR. SCHABBS KEEPS HIS DISTANCE (Wolfenstein)       * * * * * * *
@@ -721,7 +748,7 @@ def bosses():
         i = t.index(f'\n{m}_DAMAGE\n')
         old = f'\tdc.w\t<_RLMSWait\n\tdc.w\t<_RLMSState,<{m}_MOVE\n'
         assert 0 < t.index(old, i) - i < 150, name
-        after = f'\tdc.w\t<_RLMSD2Count\n\tdc.b\t50\n\tdc.w\t<_RLMSState,<{m}_WALK\n' if name == 'Revenant' else f'\tdc.w\t<_RLMSState,<{m}_MOVE\n'
+        after = f'\tdc.w\t<_RLMSD2Count\n\tdc.b\t50\n\tdc.w\t<_RLMSState,<{m}_WALK\n' if name in SHY else f'\tdc.w\t<_RLMSState,<{m}_MOVE\n'
         t = t[:i] + t[i:].replace(old, f"""	dc.w	<_RLMSBossHurt,<mod{name}Hard
 	dc.w	<_RLMSWait
 {m}_DECIDE
@@ -739,7 +766,9 @@ def bosses():
 	dc.w	<_RLMSBossSoft,<mod{name},<mod{name}Hard
 {after}""", 1)
     # Dr. Schabbs stays away, and the engine's enemies attack less the farther away they are: he gets better odds
-    save('objdata3.a', once(t, '<_RLMSEnemyMove,<moaREVENANT_ATTACK,', '<_RLMSFarMove,<moaREVENANT_ATTACK,'))
+    for n in map(str.upper, SHY):
+        t = once(t, f'<_RLMSEnemyMove,<moa{n}_ATTACK,', f'<_RLMSFarMove,<moa{n}_ATTACK,')
+    save('objdata3.a', t)
 
     t = now('rlmobjects.a')
     i = t.index('\n_RLMSPatrol\n')

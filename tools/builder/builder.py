@@ -2,11 +2,13 @@
 """Wolfenstein FX Builder: the part behind the window (builder.c). Also works on its own:
 
   builder.py status                      what is there and what is missing
-  builder.py add FILE_OR_FOLDER...       take the Wolfenstein 3D files, DOOM2.WAD or the DOOM-FX zip, wherever they are
+  builder.py add FILE_OR_FOLDER...       take the files of Wolfenstein 3D and Spear of Destiny, DOOM2.WAD or the
+                                         DOOM-FX zip, wherever they are
   builder.py engine                      download the DOOM-FX engine from GitHub
-  builder.py build classic enhanced      build these versions -> the ROMs folder
+  builder.py build VERSION...            build these versions -> the ROMs folder: classic, enhanced (the Original Missions),
+                                         nocturnal-classic, nocturnal-enhanced, spear-classic, spear-enhanced
 
-Lines for the window:  @item <wolf|wad|engine> <ok|warn|no|free> <text>   @progress <0-1000> <text>   @done <text>
+Lines for the window:  @item <wolf|spear|wad|engine> <ok|warn|no|free> <text>   @progress <0-1000> <text>   @done <text>
 @error <text>   @note <text>   @browser <address> (the download failed: offer it in the web browser)
 Nothing here is a copy of a game: the player brings the files, and they never leave the computer.
 
@@ -36,23 +38,35 @@ import wolf_data as W  # noqa: E402
 
 WAD = os.path.join(ROOT, 'Doom II', 'DOOM2.WAD')
 WAD_MD5 = '30e3c2d0350b67bfbf47271970b74b2f'
-# a game: its name, the ending of its files, where they go, and the checksums of the release the tools were made with
-Game = collections.namedtuple('Game', 'name ending folder files')
-GAMES = {'wolf': Game('Wolfenstein 3D', '.WL6', os.path.join(ROOT, 'WOLFENSTEIN', 'DOS', 'Wolfenstein 3D'), {
+# a game: its name, the ending of its files, where they go, the name its program gets here, the entries in its VGAHEAD that
+# the tools know, and the checksums of the release they were made with
+Game = collections.namedtuple('Game', 'name ending folder program pictures files')
+GAMES = {'wolf': Game('Wolfenstein 3D', '.WL6', os.path.join(ROOT, 'WOLFENSTEIN', 'DOS', 'Wolfenstein 3D'), 'WOLF3D.EXE', 150, {
     'AUDIOHED': 'a41af25a2f193e7d4afbcc4301b3d1ce', 'AUDIOT': '2385b488b18f8721633e5b2bdf054853',
     'GAMEMAPS': 'a4e73706e100dc0cadfb02d23de46481', 'MAPHEAD': 'b8d2a78bc7c50da7ec9ab1d94f7975e1',
     'VGADICT': 'dec8939cff5a4ec27ae7b43e8f52ec28', 'VGAGRAPH': '8b40b5b785f898e229bf1c2f2e3ee003',
-    'VGAHEAD': '8e75e3ffb842ed3d08abe6ffea97b231', 'VSWAP': 'b8ff4997461bafa5ef2a94c11f9de001'})}
-WOLF = GAMES['wolf']
-PROGRAM = 'WOLF3D.EXE'                                          # the name a program gets here
-PICTURES = 150                                                  # entries in VGAHEAD.WL6 of the release the tools know
+    'VGAHEAD': '8e75e3ffb842ed3d08abe6ffea97b231', 'VSWAP': 'b8ff4997461bafa5ef2a94c11f9de001'}),
+    'spear': Game('Spear of Destiny', '.SOD', os.path.join(ROOT, 'WOLFENSTEIN', 'DOS', 'Spear of Destiny'), 'SPEAR.EXE', 170, {
+        'AUDIOHED': '6e914d15335125872737718470061ad8', 'AUDIOT': '10020fce0f04d21bd07b1b5b951c360a',
+        'GAMEMAPS': '04f16534235b4b57fc379d5709f88f4a', 'MAPHEAD': '276c79a4a6419db6b23e7699e41cb9fa',
+        'VGADICT': '30b11372b9ec6bc06289eb3e9b2ef0b9', 'VGAGRAPH': '3b85f170098fb48d91d8bedd0cac4e0d',
+        'VGAHEAD': 'fb75007a1167bba05c4acadf90bc30d8', 'VSWAP': 'b1dac0a8786c7cdbb09331a4eba00652'})}
+# Newer editions of Spear of Destiny come with two more missions. The .SOD files are then those of the mission played last,
+# and the original's lie next to them as .SD1.
+FIRST_MISSION = '.SD1'
+ENDINGS = tuple(g.ending for g in GAMES.values()) + (FIRST_MISSION,)
+MISSION = 'the maps of an add-on for Spear of Destiny (Return to Danger or The Ultimate Challenge)'
 OTHERS = {'.WL1': 'the shareware version of Wolfenstein 3D. The builder needs the full game, with files ending in .WL6',
-          '.SOD': 'Spear of Destiny. The builder makes only Wolfenstein 3D so far, from the files ending in .WL6',
-          '.SDM': 'the Spear of Destiny demo. The builder needs the full Wolfenstein 3D, with files ending in .WL6'}
+          '.SDM': 'the Spear of Destiny demo. The builder needs the full game, with files ending in .SOD',
+          '.SD2': MISSION, '.SD3': MISSION}
 # a cartridge: the name of its ROM, the game it comes from, does it need DOOM2.WAD, what build.py is told
 Cart = collections.namedtuple('Cart', 'rom game doom2 options')
 CARTS = {'classic': Cart('Wolfenstein FX - Classic', 'wolf', False, ('--classic',)),
-         'enhanced': Cart('Wolfenstein FX - Enhanced', 'wolf', True, ())}
+         'enhanced': Cart('Wolfenstein FX - Enhanced', 'wolf', True, ()),
+         'nocturnal-classic': Cart('Wolfenstein FX Nocturnal Missions - Classic', 'wolf', False, ('--game', 'nocturnal', '--classic')),
+         'nocturnal-enhanced': Cart('Wolfenstein FX Nocturnal Missions - Enhanced', 'wolf', True, ('--game', 'nocturnal')),
+         'spear-classic': Cart('Spear of Destiny FX - Classic', 'spear', False, ('--game', 'spear', '--classic')),
+         'spear-enhanced': Cart('Spear of Destiny FX - Enhanced', 'spear', True, ('--game', 'spear'))}
 COMMIT = 'bc5ff3e33838e7c39fb16ca82fdac4c8a8620f58'
 ENGINE_URL = f'https://github.com/Sunlitspace542/DOOM-FX/archive/{COMMIT}.zip'
 ENGINE = os.path.join(ROOT, 'DOOM-FX-master', 'DOOM-FX-master_community_fork')
@@ -97,8 +111,9 @@ def remembered(path, how):
     return value
 
 
-def readable(folder):
+def readable(g, folder):
     """Do the programs in this folder hold what the tools read from them: colours, ceilings and par times?"""
+    W.SPEAR = g is GAMES['spear']
     try:
         W.palette(folder)
         W.ceilings(folder=folder)
@@ -111,20 +126,27 @@ def missing(g):
     return [n + g.ending for n in g.files if not os.path.exists(os.path.join(g.folder, n + g.ending))]
 
 
-def status(say=True):
-    have = {'wolf': 'no', 'wad': 'free', 'engine': 'no'}
-    text = {'wolf': 'Wolfenstein 3D: drop your game folder here', 'engine': 'DOOM-FX engine: click Download, or drop its zip here',
-            'wad': 'DOOM2.WAD: only needed for Enhanced Wolf 3D'}
-    gone, program = missing(WOLF), os.path.exists(os.path.join(WOLF.folder, PROGRAM))
+def look(g):
+    """-> (is it there: ok, warn, no, or free for nothing at all; the words for it)"""
+    gone, program = missing(g), os.path.exists(os.path.join(g.folder, g.program))
     if not gone and program:
-        good = all(remembered(os.path.join(WOLF.folder, n + WOLF.ending), 'md5') == h for n, h in WOLF.files.items())
-        have['wolf'] = 'ok' if good else 'warn'
-        text['wolf'] = 'Wolfenstein 3D: all files are there' if good else 'Wolfenstein 3D: another release, may not work'
-    elif not gone:
-        text['wolf'] = 'Wolfenstein 3D: now the program is missing, WOLF3D.EXE'
-    elif len(gone) < len(WOLF.files) or program:
-        names = ', '.join(gone) if len(gone) < 4 else f'{len(gone)} of its .WL6 files'
-        text['wolf'] = f'Wolfenstein 3D: still missing {names}'
+        good = all(remembered(os.path.join(g.folder, n + g.ending), 'md5') == h for n, h in g.files.items())
+        return ('ok', f'{g.name}: all files are there') if good else ('warn', f'{g.name}: another release, may not work')
+    if not gone:
+        return 'no', f'{g.name}: now the program is missing, {g.program}'
+    if len(gone) < len(g.files) or program:
+        names = gone[0] if len(gone) == 1 else ', '.join(n.split('.')[0] for n in gone) if len(gone) < 4 else f'{len(gone)} of its {g.ending} files'
+        return 'no', f'{g.name}: still missing {names}'
+    return 'free', f'{g.name}: drop your game folder here'
+
+
+def status(say=True):
+    seen = {k: look(g) for k, g in GAMES.items()}
+    have, text = ({k: v[i] for k, v in seen.items()} for i in (0, 1))
+    if set(have.values()) == {'free'}:                          # one of the games it must be
+        have = dict.fromkeys(have, 'no')
+    have.update(wad='free', engine='no')
+    text.update(engine='DOOM-FX engine: click Download, or drop its zip here', wad='DOOM2.WAD: only needed for Enhanced')
     if os.path.exists(WAD):
         good = remembered(WAD, 'md5') == WAD_MD5
         have['wad'] = 'ok' if good else 'warn'
@@ -211,53 +233,74 @@ def add_wad(path):
     put(path, WAD)
 
 
-def add_program(data):
-    """One .exe: taken if the tools find in it what they need. True if it was."""
-    with tempfile.TemporaryDirectory() as d:
-        with open(os.path.join(d, PROGRAM), 'wb') as f:
-            f.write(data)
-        if not readable(d):
-            return False
-    put(io.BytesIO(data), os.path.join(WOLF.folder, PROGRAM))
-    return True
-
-
-def add_game(files):
-    """files: {name: function that reads it}, all from one folder (or zip). Takes the game's files and its program.
-    -> how many it took"""
-    got = {n.upper(): read for n, read in files.items()}
-    if 'VGAHEAD.WL6' in got and len(got['VGAHEAD.WL6']()) // 3 != PICTURES:
-        raise Problem('This is a different release of Wolfenstein 3D, whose pictures are numbered differently. The builder '
-                      'needs version 1.4, where VGAHEAD.WL6 has 450 bytes and VGAGRAPH.WL6 has 275,774 bytes.')
-    n, old, kept = 0, [], []
-    for name, right in WOLF.files.items():
-        name += WOLF.ending
-        if name not in got:
-            continue
-        data, there = got[name](), os.path.join(WOLF.folder, name)
-        good = hashlib.md5(data).hexdigest() == right
-        if not good and os.path.exists(there) and remembered(there, 'md5') == right:
-            kept.append(name)
+def add_program(data, games=tuple(GAMES.values())):
+    """One .exe: taken for each of the games if the tools find in it what they need. -> for how many"""
+    n = 0
+    for g in games:
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, g.program), 'wb') as f:
+                f.write(data)
+            fits = readable(g, d)
+        if fits:
+            put(io.BytesIO(data), os.path.join(g.folder, g.program))
             n += 1
-            continue
-        if not good:
-            old.append(name)
-        put(io.BytesIO(data), there)
-        n += 1
-    if old:
-        tell('note', 'These files are not from the release the builder was made for (version 1.4): ' + ', '.join(old) +
-             '. Other releases are untested.')
-    if kept:
-        tell('note', f'Not version 1.4: {", ".join(kept)}. Keeping what you gave before.')
     return n
 
 
+def add_game(g, got):
+    """got: {NAME.ENDING: function that reads it}, all from one folder (or zip). Takes the game's files. -> how many"""
+    spear = g is GAMES['spear']
+    if f'VGAHEAD{g.ending}' in got and len(got[f'VGAHEAD{g.ending}']()) // 3 != g.pictures:
+        raise Problem(f'This is a different release of {g.name}, whose pictures are numbered differently. The builder needs '
+                      + ('the one where VGAHEAD.SOD has 510 bytes and VGAGRAPH.SOD has 947,979 bytes.' if spear else
+                         'version 1.4, where VGAHEAD.WL6 has 450 bytes and VGAGRAPH.WL6 has 275,774 bytes.'))
+    n, old, kept, mission = 0, [], [], False
+    for name, right in g.files.items():
+        there = os.path.join(g.folder, name + g.ending)
+        found = [got[name + e]() for e in ((FIRST_MISSION, g.ending) if spear else (g.ending,)) if name + e in got]
+        if not found:
+            continue
+        data = next((d for d in found if hashlib.md5(d).hexdigest() == right), found[0])
+        good = hashlib.md5(data).hexdigest() == right
+        if not good and os.path.exists(there) and remembered(there, 'md5') == right:
+            kept.append(name + g.ending)
+            n += 1
+            continue
+        if not good and spear and name in ('GAMEMAPS', 'MAPHEAD', 'VSWAP') and add_on(got):
+            mission = True
+            n += 1
+            continue
+        if not good:
+            old.append(name + g.ending)
+        put(io.BytesIO(data), there)
+        n += 1
+    if old:
+        tell('note', f'These files are not from the release of {g.name} the builder was made for: {", ".join(old)}. Other '
+             'releases are untested.')
+    if kept and not (spear and add_on(got)):
+        tell('note', f'From another release: {", ".join(kept)}. Keeping what you gave before.')
+    if mission:
+        MISSIONS.append(g)
+    return n
+
+
+MISSIONS = []                                                   # add-on maps seen on the way
+
+
+def add_on(got):
+    """Are these the maps of one of the two add-on missions? Their MAPHEAD is much shorter than the original's."""
+    return 'MAPHEAD.SOD' in got and len(got['MAPHEAD.SOD']()) < 200 and 'MAPHEAD' + FIRST_MISSION not in got
+
+
 def take(files):
-    """add_game, and the program if one is still missing. -> how many files it took"""
-    n = add_game(files)
-    if not os.path.exists(os.path.join(WOLF.folder, PROGRAM)):
-        exes = sorted((f for f in files if f.lower().endswith('.exe')), key=lambda f: ('WOLF' not in f.upper(), f.upper()))
-        n += any(add_program(files[f]()) for f in exes)
+    """add_game for the games these files belong to, and their programs if still missing. -> how many files it took"""
+    got, n = {name.upper(): read for name, read in files.items()}, 0
+    exes = sorted(f for f in got if f.endswith('.EXE'))
+    for g in GAMES.values():
+        mine = any(f.endswith(g.ending) or g is GAMES['spear'] and f.endswith(FIRST_MISSION) for f in got)
+        n += add_game(g, got) if mine else 0
+        if (mine or g.program in got) and not os.path.exists(os.path.join(g.folder, g.program)):
+            n += any(add_program(got[f](), (g,)) for f in sorted(exes, key=lambda f: (f != g.program, f)))
     return n
 
 
@@ -301,7 +344,7 @@ def add_zip(path):
                         shutil.copyfileobj(a, b, 1 << 20)
                     add_wad(os.path.join(t, 'DOOM2.WAD'))
                 found += 1
-        found += sum(take(fs) for fs in dirs.values() if any(f.upper().endswith(WOLF.ending) for f in fs))
+        found += sum(take(fs) for fs in dirs.values() if any(f.upper().endswith(ENDINGS) for f in fs))
         if not found and other(names):
             raise Problem(f'This is {other(names)}.')
         return bool(found)
@@ -325,9 +368,9 @@ def add_folder(path):
         if os.path.relpath(d, path).count(os.sep) >= 3:
             ds.clear()
         seen.update(fs)
-        if any(f.upper().endswith(WOLF.ending) for f in fs):
+        if any(f.upper().endswith(ENDINGS) for f in fs):
             hits += take(folder(d))
-        elif 'WOLF3D.EXE' in (f.upper() for f in fs):           # some shops keep the program next to the data's folder
+        elif {g.program for g in GAMES.values()} & {f.upper() for f in fs}:           # some shops keep the program next to the data's folder
             programs.append(d)
         for f in fs:
             if f.upper() == 'DOOM2.WAD':
@@ -350,7 +393,7 @@ def add(paths):
             continue
         with open(path, 'rb') as f:
             magic = f.read(6)
-        if name.upper().endswith(WOLF.ending) or magic[:2] == b'MZ':
+        if name.upper().endswith(ENDINGS) or magic[:2] == b'MZ':
             singles.setdefault(os.path.dirname(os.path.abspath(path)), []).append(name)
         elif magic[1:4] == b'WAD':
             add_wad(path)
@@ -365,13 +408,16 @@ def add(paths):
             raise Problem(f'{name} is not something the builder needs.')
     for d, names in singles.items():
         near = folder(d)
-        if any(n.upper().endswith(WOLF.ending) for n in names):  # one of the game's files: its neighbours come along
-            if not take(near) and not any(n.upper()[:-4] in WOLF.files for n in names):
+        if any(n.upper().endswith(ENDINGS) for n in names):     # one of a game's files: its neighbours come along
+            if not take(near):
                 raise Problem(f'{names[0]} is not one of the files the builder needs.')
         for n in names:
             if n.lower().endswith('.exe') and not add_program(near[n]()):
                 raise Problem(f"The builder can't find the game's colours in {n}. It needs the program of the DOS game, "
-                              'WOLF3D.EXE. Installers and other programs do not work.')
+                              'WOLF3D.EXE or SPEAR.EXE. Installers and other programs do not work.')
+    for g in MISSIONS[:1]:
+        if any(n + g.ending in missing(g) for n in ('GAMEMAPS', 'MAPHEAD', 'VSWAP')):
+            raise Problem(f'These are {MISSION}. The builder needs the original Spear of Destiny.')
 
 
 def fetch(url):
@@ -425,12 +471,13 @@ def build(names):
     if os.path.basename(ROOT) != 'files':                       # it starts from fresh trees: never in a working copy
         raise Problem('This only builds in the packaged builder. In the repository use tools/wolf/build.py.')
     have = status(say=False)
-    if have['wolf'] == 'no':
-        raise Problem('The files of Wolfenstein 3D are not complete yet.')
+    for k, g in GAMES.items():
+        if have[k] in ('no', 'free') and any(CARTS[n].game == k for n in names):
+            raise Problem(f'The files of {g.name} are not complete yet.')
     if have['engine'] == 'no':
         raise Problem('The DOOM-FX engine is still missing.')
     if have['wad'] == 'free' and any(CARTS[n].doom2 for n in names):
-        raise Problem('Enhanced Wolf 3D needs a DOOM2.WAD.')
+        raise Problem('The Enhanced versions need a DOOM2.WAD.')
     if len(ROOT) > 140:
         raise Problem('This folder is too deep for Windows. Please move the builder to a shorter place, such as C:\\WolfFX.')
     if shutil.disk_usage(ROOT).free < 1_000_000_000:
@@ -450,7 +497,7 @@ def build(names):
             step = re.sub(r'^\[ *\d+ s\] ', '', lines[-1])
             if step in SECONDS:
                 before = list(SECONDS.values())[:list(SECONDS).index(step)]
-                tell('progress', 1000 * (k * sum(SECONDS.values()) + sum(before)) // total, f'{name.capitalize()}: {step}')
+                tell('progress', 1000 * (k * sum(SECONDS.values()) + sum(before)) // total, f'{k + 1} of {len(names)}: {step}' if len(names) > 1 else step)
         if p.wait():
             why = next((x for x in reversed(lines) if x.strip()), 'no reason given')
             with open(os.path.join(ROOT, 'error.log'), 'w', encoding='utf-8') as f:
@@ -458,7 +505,7 @@ def build(names):
             raise Problem(f'{cart.rom} could not be built: {why[:300]} (details: {os.path.join(ROOT, "error.log")})')
         shutil.move(os.path.join(ROOT, made), os.path.join(OUT, cart.rom + '.sfc'))
         shutil.rmtree(os.path.join(ROOT, 'doom2-fx'), ignore_errors=True)       # 60 MB of leftovers
-    tell('done', f'{"The ROM is" if len(names) == 1 else "Both ROMs are"} ready ({(time.time() - t) / 60:.0f} min). Have fun!')
+    tell('done', f'{len(names)} ROM{"s" * (len(names) > 1)} ready ({(time.time() - t) / 60:.0f} min). Have fun!')
 
 
 def main():

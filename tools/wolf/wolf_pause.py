@@ -97,6 +97,11 @@ def item(code, x, y, extra='0,0', what=''):
     return f'\tdc.w\t<({code}-1)\t\t\t; {what}\n\tdc.w\t\t{extra},({y + AT[1] - 1}<<8)+{x + AT[0] - 18}\n'
 
 
+def place(n):
+    """Column and line of a floor in the menu"""
+    return divmod(n - 1, 7) if W.SPEAR else ((n - 1) // 10 - W.FIRST, (n - 1) % 10)
+
+
 def pictures(art):
     """-> the items of the three menus"""
     lines = [8 + 16 * i for i in range(6)]
@@ -131,12 +136,12 @@ def pictures(art):
     s = Sheet(art, 0, 26, 14)
     items = ''
     for ep in range(3):
-        s.text(f'Episode {ep + 1}', 16 + 64 * ep, 8, HEAD, SMALL)
+        s.text(('Floors', '', '')[ep] if W.SPEAR else f'Episode {W.FIRST + ep + 1}', 16 + 64 * ep, 8, HEAD, SMALL)
     for n in W.MAPS:
-        ep, floor = (n - 1) // 10, (n - 1) % 10
+        ep, floor = place(n)
         x, y = 24 + 64 * ep, 18 + 8 * floor
-        s.text(f'Floor {floor + 1}', x, y, LETTER, SMALL)
-        items += item('_RLLMCLevel', x, y - 2, what=f'Episode {ep + 1}, floor {floor + 1}')
+        s.text(f'Floor {n if W.SPEAR else floor + 1}', x, y, LETTER, SMALL)
+        items += item('_RLLMCLevel', x, y - 2, what=W.label(n).capitalize())
     out['LevelMenu'] = items
     s.save('LevelMenu')
     return out
@@ -232,15 +237,15 @@ _RLMMCEndGame
     # the floors: left and right change the episode
     side = []
     for i, n in enumerate(W.MAPS):
-        ep, floor = (n - 1) // 10, (n - 1) % 10
+        ep, floor = place(n)
         go = []
         for step in (-1, 1):
             to = i
             for k in (1, 2):
                 e = (ep + step * k) % 3
-                have = [j for j, m in enumerate(W.MAPS) if (m - 1) // 10 == e]
+                have = [j for j, m in enumerate(W.MAPS) if place(m)[0] == e]
                 if have:
-                    to = min(have, key=lambda j: abs((W.MAPS[j] - 1) % 10 - floor))
+                    to = min(have, key=lambda j: abs(place(W.MAPS[j])[1] - floor))
                     break
             go.append(to)
         side.append(go)

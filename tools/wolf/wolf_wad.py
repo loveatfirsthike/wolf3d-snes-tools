@@ -5,6 +5,7 @@ Level shape: every tile is 64 units. Rooms joined without a door are one sector;
 middle of its tile, which wolf_doors.py turns into a leaf that slides sideways; a secret wall is a closed tile that opens upward once, when used.
 """
 import collections
+import concurrent.futures
 import json
 import os
 import re
@@ -124,6 +125,42 @@ def patrol(objs, w, start, d, free):
     return out
 
 
+def slanted(lines, at, vertex, same):
+    """Zigzag walls (three or more steps of one tile) -> one slanted wall through the middle of the steps. The lines before
+    and after give half a tile each. at: number -> place of a vertex, vertex: the other way round, same: a line's look"""
+    ends = collections.Counter(v for l in lines for v in l[:2])
+    way = lambda l: tuple((q > p) - (q < p) for p, q in zip(at(l[0]), at(l[1])))                       # noqa: E731
+    size = lambda l: max(abs(q - p) for p, q in zip(at(l[0]), at(l[1])))                                # noqa: E731
+    plain = {l[0]: l for l in lines if l[6] == 0xFFFF and not l[3]}
+    after = lambda l: plain.get(l[1]) if ends[l[1]] == 2 and l[1] in plain and same(plain[l[1]]) == same(l) else None  # noqa: E731
+    before = {id(after(l)): l for l in plain.values() if after(l)}
+    turns = lambda a, b: way(a)[0] * way(b)[0] + way(a)[1] * way(b)[1] == 0                             # noqa: E731
+    gone, done = set(), set()
+    for l in [*plain.values()]:
+        run = [l]
+        if id(l) in done or size(l) != 64:
+            continue
+        while (b := before.get(id(run[0]))) and b not in run and id(b) not in done and turns(b, run[0]) and (len(run) < 2 or way(b) == way(run[1])):
+            run.insert(0, b)
+            if size(b) != 64:
+                break
+        while (b := after(run[-1])) and b not in run and id(b) not in done and turns(run[-1], b) and (len(run) < 2 or way(b) == way(run[-2])):
+            run.append(b)
+            if size(b) != 64:
+                break
+        if len(run) < 5:
+            continue
+        first, last = run[0], run[-1]
+        a = tuple(q - 32 * d for q, d in zip(at(first[1]), way(first)))
+        b = tuple(p + 32 * d for p, d in zip(at(last[0]), way(last)))
+        assert abs(a[0] - b[0]) == abs(a[1] - b[1])
+        first[1], last[0] = vertex(*a), vertex(*b)
+        run[1][0], run[1][1] = first[1], last[0]
+        gone |= {id(x) for x in run[2:-1]}
+        done |= {id(x) for x in run}
+    return [l for l in lines if id(l) not in gone and l[0] != l[1]]
+
+
 def level(number, report, patrols):
     name, w, h, walls, objs = W.dos_map(number)
     T = lambda x, y: walls[y * w + x] if 0 <= x < w and 0 <= y < h else 1  # noqa: E731
@@ -204,7 +241,7 @@ def level(number, report, patrols):
             pic = names.get(t, '')
             face(1 if ew else 0, a0 + 32, c0, c0 + 64, sec[ew], 1 if ew else -1, back=sec[not ew], own=p,
                  up=f'DOR{pic}M' if pic else 'DOORR', up2=f'DOOR{pic}' if pic else 'DOORL',
-                 special={92: 27, 93: 27, 94: 26, 95: 26}.get(t, 1))
+                 special=1 if W.SPEAR and number == 21 else {92: 27, 93: 27, 94: 26, 95: 26}.get(t, 1))   # (floor 21: BJ comes without the key)
             for side in (-1, 1):                                           # an own half: open towards what is behind
                 q = (x + side, y) if ew else (x, y + side)
                 if q in seen and sector_of.get(q) != half[p, side] and q not in push and side == 1 and door(q):
@@ -274,9 +311,12 @@ def level(number, report, patrols):
             if back is not None and 'secret' in (sectors[back][0], sectors[front][0]):
                 fl |= 32                                                       # the automap shows a plain wall
             lines.append((vertex(*p), vertex(*q), fl, special, 0, s1, s2))
+    if number in W.SLANTED:
+        lines = slanted([list(l) for l in lines], lambda v: (verts[v][0] - ox, oy - verts[v][1]), vertex,
+                        lambda l: (l[2], bytes(sides[30 * l[5] + 4:30 * l[5] + 30])))
 
     # light of each room
-    outside = {key[2] for key in groups if (key[5] or '').startswith('WALL16')}
+    outside = {key[2] for key in groups if (key[5] or '').startswith(('WALL16', 'WALL58') if W.SPEAR else 'WALL16')}
     f, c = A.flat_names(number)
     out = bytearray()
     for k, (what, tiles) in enumerate(sectors):
@@ -316,15 +356,20 @@ def level(number, report, patrols):
     patrols.append(sorted([ox + 64 * x + 32 >> 6 & 63 | (oy - 64 * y - 32 >> 6 & 63) << 6, d] for (x, y), d in arrows.items()))
     lumps = dict(THINGS=bytes(things), LINEDEFS=b''.join(struct.pack('<7H', *l) for l in lines), SIDEDEFS=bytes(sides),
                  VERTEXES=b''.join(struct.pack('<hh', *v) for v in verts), SECTORS=bytes(out))
-    lumps = nodebuild.build(lumps)
+    lumps = nodebuild.build(lumps, W.NODE_RULES)
     st = lumps.pop('_stats')
     n = collections.Counter(struct.unpack_from('<H', things, i + 6)[0] >= W.FIXED for i in range(0, len(things), 10))
-    over = [k for k, v, m in (('sectors', len(sectors), 205), ('lines', len(lines), 1118), ('vertexes', st['verts'], 1056),
-                              ('objects', n[True], W.FIXED_BUDGET), ('guards', n[False] - 1, W.GUARD_BUDGET)) if v > m]
+    over = [k for k, v, m in (('sectors', len(sectors), 205), ('lines', len(lines), W.MAX_LINES), ('vertexes', st['verts'], W.MAX_VERTEXES),
+                              ('walls ahead', 14 * st['segs'] + 6 * st['ssectors'], W.MAX_AHEAD), ('objects', n[True], W.FIXED_BUDGET), ('guards', n[False] - 1, W.GUARD_BUDGET)) if v > m]
     report(f'floor {number:2} {name:14} sectors {len(sectors):3} lines {len(lines):4} vertexes {st["verts"]:4} segs '
            f'{st["segs"]:4} | doors {len(leaf):2} secret walls {len(push):3} | objects {n[True]:3} enemies {n[False] - 1:3}, {walkers:2} on patrol'
            f'{"  OVER: " + ", ".join(over) if over else ""}{f"  left out {dict(left)}" if left else ""}')
     return lumps
+
+
+def one_level(number):
+    said, patrols = [], []
+    return level(number, said.append, patrols), said, patrols
 
 
 def main():
@@ -338,8 +383,11 @@ def main():
     print(f'{art.tune()} colours of the palette changed for the pictures')
     tex, defs, sprites, enemies = pictures(art)
     out, patrols = [], []
-    for k, number in enumerate(W.MAPS):
-        l = level(number, print, patrols)
+    with concurrent.futures.ProcessPoolExecutor(max(1, min(len(W.MAPS), (os.cpu_count() or 2) - 3))) as ex:
+        done = list(ex.map(one_level, W.MAPS))
+    for k, (l, said, arrows) in enumerate(done):
+        print('\n'.join(said))
+        patrols += arrows
         out += [(W.MARKERS[k], b'')] + [(n, l[n]) for n in LUMPS]
     drop = {'TEXTURE1', 'PNAMES', 'PSKY'}
     for n, d in base:

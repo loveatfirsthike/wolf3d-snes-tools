@@ -28,9 +28,22 @@ OTHERS = {
     'SPID': 'A345 B346 C347 D345 E346 F347 G349 H350 I346 K354 M356 O358 S352',        # Hitler
     'SKUL': 'A289 B288 C289 D288 E288 F288 H0 I0',                            # ghost
     'BAL2': 'A326 B327 C382 D383 E384', 'FATB': 'A318', 'MISL': 'A370 B382 C383 D384'}       # the fake Hitlers' fire, a syringe, a rocket
+if W.NOCTURNAL:
+    OTHERS = {
+        'BOS2': OTHERS['BOS2'], 'SKUL': OTHERS['SKUL'], 'MISL': OTHERS['MISL'], 'FATB': 'A370',      # Hans, ghost, explosion, rocket
+        'HEAD': 'A0 B0 C0 D0 E0 F0 H0 J0 K0 L0', 'BAL2': 'A370 B382 C383 D384 E384',                  # nobody: wolf_back.py drops them
+        'SKEL': 'A360 B361 C362 D360 E361 F362 J364 K365 L363 M366 O367 Q369',                       # Otto Giftmacher
+        'CYBR': 'A396 B397 C398 D399 E401 F402 G396 I404 J405 K406 O407 P407',                       # General Fettgesicht
+        'SPID': 'A385 B386 C387 D385 E386 F387 G389 H390 I385 K393 M394 O395 S392',                  # Gretel Grosse
+        'XTRA': 'A402 B403 C361 D368'}                       # more pictures: Fettgesicht's gatling gun, Giftmacher walks and falls
+if W.SPEAR:                                    # four more things: the enemies' pictures begin four later
+    WALKERS = {n: (first + 4, ' '.join(f'{s[0]}{int(s[1:]) + 4}' for s in rest.split())) for n, (first, rest) in WALKERS.items()}
+    OTHERS = {n: ' '.join(s[0] + '0' for s in rest.split()) for n, rest in OTHERS.items()}               # nobody: wolf_back.py drops them
+    OTHERS.update({'BAL2': 'A292 B304 C305 D306 E306', 'FATB': 'A292', 'MISL': 'A292 B304 C305 D306'})    # a rocket, its explosion
+    OTHERS.update({four: ' '.join(f'{chr(65 + k)}{n}' for k, n in enumerate(p)) for four, p in W.SPEAR_ART.values()})
 MENU = (38, 39, 46, 56, 59, 63, 146, 152, 153, 154, 155, 156)     # the pause menu's own colours and its gun's greys (wolf_pause.py): they stay
 SHADES = ((1, 1), (.72, .8), (.5, .5), (.33, .25))
-CENTRED = ('BAL2', 'FATB', 'MISL')
+CENTRED = ('BAL2', 'FATB', 'MISL', 'SPRK')
 WALK = 8                                                                      # sprites from one step to the next
 SHADOW_TOP, SHADOW_END, SHADOW_STEP = 57, (80, 104), 18                       # first row, the grey it begins with, change from dot to dot
 
@@ -121,7 +134,8 @@ class Art:
         """-> {texture name: picture}"""
         out = {}
         for t, src in W.WALLS.items():
-            out[f'WALL{t:02d}'] = self.shaded(src) if src in self.texs else self.plain(t)
+            if t not in W.SIGNS:
+                out[f'WALL{t:02d}'] = self.shaded(src) if src in self.texs else self.plain(t)
             if t in W.TWO_SIDED:
                 out[f'WALL{t:02d}E'] = self.plain(t, 1)
         # the engine shows a wall's last row now and then above its first one: on the view outside that was a line of grass
@@ -226,12 +240,12 @@ class Art:
 
 # ---- rooms: the DOS game's grey floor and the ceiling colour of each level, light by the lamps ----------------------
 FLOOR = 0x19                                                                  # colour of every floor
-LAMPS = (26, 27, 37)
+LAMPS = (26, 27, 37, 63) if W.SPEAR else (26, 27, 37)
 BRIGHT, SOME, NONE = 176, 168, 160      # many lamps, some, none
 
 
 def flat_names(number):
-    """Floor and ceiling of level `number` (1-30)"""
+    """Floor and ceiling of level `number`"""
     return 'WFLOOR', f'WCEIL{W.ceilings()[number - 1]:02X}'
 
 
@@ -244,7 +258,8 @@ def light(tiles, things, outside=False):
 
 def flats(art):
     """-> [(lump name, 64 x 64 of one colour)]"""
-    two = {'WFLOOR': FLOOR, **{f'WCEIL{c:02X}': c for c in W.ceilings()}}
+    used = W.ceilings() if W.SPEAR else W.ceilings()[30:] if W.NOCTURNAL else W.ceilings(30)
+    two = {'WFLOOR': FLOOR, **{f'WCEIL{c:02X}': c for c in used}}
     for c in two.values():
         art.asked[art.dos[c]] += 200000                                       # large areas: tune() should hit them well
     return [(n, bytes([art.near(art.dos[c])]) * 4096) for n, c in two.items()]

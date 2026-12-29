@@ -26,7 +26,9 @@ for k, number in enumerate(W.MAPS):
     deg = collections.Counter()
     for v1, v2, fl, sp, tag, s1, s2 in ln:
         f, b = sd(s1), sd(s2) if s2 != 0xFFFF else None
-        assert f != b, (number, 'line with the same room on both sides')
+        if f == b:                                                     # a door between two ends of one room
+            assert sp in (1, 26, 27, 28), (number, 'line with the same room on both sides')
+            continue
         for s in (f, b):
             if s is not None:
                 deg[s, v1] += 1

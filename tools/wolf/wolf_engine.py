@@ -37,6 +37,9 @@ PICKUPS = {
     'Sergeant': ('_IChainGun', 'ROCKETGUN', None),                # the SS drops his machine gun
     'ChainGunner (Doom II)': ('_IClip', 'CLIP', None),            # the officer drops a clip
 }
+if W.SPEAR:
+    GONE = [n for n in GONE if n not in ('AmmoBox', 'Berserk')]
+    PICKUPS.update({'AmmoBox': ('_IWolfBox', 'WBOX', 'PICKED UP A BOX OF AMMO'), 'Berserk': ('_ISpear', 'WSPEAR', 'THE SPEAR OF DESTINY!')})
 DOORS = {'DOORYELLOWLOCKED': 'YOU NEED A GOLD KEY', 'DOORBLUELOCKED': 'YOU NEED A SILVER KEY'}
 
 
@@ -133,6 +136,8 @@ def types():
     t = once(t, 'otMax\t', ''.join(f'\totMAC\tot{tag(c)}\n' for c in W.DECOR) + 'otMax\t')
     for boss, odd, odh in (('CyberDemon', 70, 96), ('SpiderDemon', 192, 88)):                     # Hitler is as big as Hans
         t = once(once(t, f'odd{boss}\t\tequ\t{odd}', f'odd{boss}\t\tequ\t48'), f'odh{boss}\t\tequ\t{odh}', f'odh{boss}\t\tequ\t56')
+    if W.SPEAR:
+        t = once(t, 'oddCacoDemon\t\tequ\t62', 'oddCacoDemon\t\tequ\t48')                         # the Angel of Death
     save('rlobjects.i', once(t, 'oddObstacle\t\tequ\t48', f'oddObstacle\t\tequ\t{DIAMETER}'))
     t = src('objdata.a').replace('rlodfKill|rlodfFloat)', 'rlodfKill)')                            # the fake Hitlers and the ghosts stay on the floor
     for i in W.ITEMS.values():                                    # one picture each: no blinking
@@ -194,25 +199,27 @@ def slots():
     t = src('rllevels.a')
     at = t.index('EMNames\n') + 8
     old = re.match(r'(?:\tdc\.b\t"[^\n]*\n)+', t[at:]).group(0)
-    new = [f'EPISODE {(n - 1) // 10 + 1} FLOOR {(n - 1) % 10 + 1}' for n in W.MAPS]
+    new = [W.label(n) for n in W.MAPS]
     new += ['-'] * (old.count('\n') - len(new))
     save('rllevels.a', t[:at] + ''.join(f'\tdc.b\t"{n}",0\n' for n in new) + t[at + len(old):])
 
 
 def order():
-    """Floors 1-8, then the boss; the secret floor 10 comes from floor 1, 1, 7 and goes on to floor 2, 2, 8"""
+    """Floors 1-8, then the boss; the secret floor 10 comes from floor 1, 1, 7 (episodes 4-6: 3, 5, 3) and goes on to the next.
+    Spear of Destiny: 1-18 and then 21; 19 and 20 are the secret ones"""
     t = src('rage.a')
     i = t.index('NextLevelI\n', t.index('NextLevelI\n') + 1) if t.count('NextLevelI\n') > 1 else t.index('NextLevelI\n')
     at = {n: k for k, n in enumerate(W.MAPS)}
     nxt = [min(k + 1, len(W.MAPS) - 1) for k in range(30)]         # (after a boss: the main menu)
-    for a, b in ((10, 2), (20, 12), (30, 28)):
+    for a, b in [way[1:] for way in W.SECRET_WAYS] + ([(18, 21)] if W.SPEAR else []):     # (the Spear is on 18)
         if a in at:
             nxt[at[a]] = at.get(b, 0)
     end = t.index('\n', t.index('; E3M1->E3M8', i))
     t = t[:i] + 'NextLevelI\n' + ''.join('\tdc.b\t' + ', '.join(f'{v:02d}' for v in nxt[e:e + 9]) + '\n' for e in (0, 9, 18, 27)) + t[end + 1:]
-    for old, a, b in (('8\t\t\t\t; E1M3->E1M9\n\tcpy\t#2\n', 1, 10), ('17\t\t\t\t; E2M3->E2M9\n\tcpy\t#11\n', 11, 20)):
+    first, second, third = [*(way[:2] for way in W.SECRET_WAYS), W.SECRET_WAYS[-1][:2]][:3]
+    for old, a, b in (('8\t\t\t\t; E1M3->E1M9\n\tcpy\t#2\n', *first), ('17\t\t\t\t; E2M3->E2M9\n\tcpy\t#11\n', *second)):
         t = once(t, '\tlda\t#' + old, f'\tlda\t#{at.get(b, 0)}\t\t\t\t; floor {a} -> floor {b}\n\tcpy\t#{at.get(a, 99)}\n')
-    t = once(t, '\tlda\t#26\t\t\t\t; E3M6->E3M9\n', f'\tlda\t#{at.get(30, 0)}\t\t\t\t; floor 27 -> floor 30\n')
+    t = once(t, '\tlda\t#26\t\t\t\t; E3M6->E3M9\n', f'\tlda\t#{at.get(third[1], 0)}\t\t\t\t; floor {third[0]} -> floor {third[1]}\n')
     t = once(t, '\tcmp\t#27\t\t\t\t; GAME OVER?\n', '\tcmp\t#30\t\t\t\t; GAME OVER?\n')
     a, b = t.index('ContLevelI\t'), t.index(';<<< Doom II ContLevelI')
     t = t[:a] + 'ContLevelI\t\t\t\t\t; (no level is a later part of another)\n\tdcb.b\t31,0\n' + t[b:]
@@ -224,6 +231,20 @@ def limits():
     for name, old, new in (('MaxRLFObjects', 180, W.MAX_FIXED), ('MaxRLMObjects', 100, W.MAX_MOVABLE)):
         t, n = re.subn(rf'^({name}\s+equ\s+){old}\b', rf'\g<1>{new}', t, flags=re.M)
         assert n == 1, name
+    if W.BIG:
+        for name, old, new in (('MaxRLLines', 1118, W.MAX_LINES), ('MaxRLVertexes', 1056, W.MAX_VERTEXES),
+                               ('MaxRLVSegs', 168, W.MAX_SEEN)):
+            t, n = re.subn(rf'^({name}\s+equ\s+){old}\b', rf'\g<1>{new}', t, flags=re.M)
+            assert n == 1, name
+        # objects, targets and lists are pointers below $8000 (from there on the engine reads them as "none": no shot
+        # hits). What is only looked up by a wall's number goes behind the list of the walls seen.
+        a = src('rlram7.a')
+        i, j = a.index('_RLLineFlags\t'), a.index(';\nPlayerObject')
+        lines = a[i:j]
+        a = a[:i] + a[j:]
+        a = once(a, '\n_RLVSegListE\n', '\n_RLVSegListE\n;\n' + lines)
+        a = once(a, "\tLTEXT\t((_RLMObjectsE-$700000)>>15)", "\tLTEXT\t((RAM7DEnd-$700000)>>15)")
+        save('rlram7.a', a)
     save('rle.i', t)
 
 
